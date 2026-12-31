@@ -1,5 +1,5 @@
 'use strict';
-/* Freifahrt v18. Alle Daten bleiben auf dem Gerät (IndexedDB), außer was du in crew.js selbst teilst.
+/* Freifahrt v19. Alle Daten bleiben auf dem Gerät (IndexedDB), außer was du in crew.js selbst teilst.
    Punkt = [lat, lon, höhe|null, zeit in ms, 1 = Lücke davor] */
 const PREVIEW = self !== top || new URLSearchParams(location.search).has('demo');
 const NATIV = self.FreifahrtNativ; // nur in der Android-App vorhanden
@@ -69,10 +69,10 @@ const openDb = () => PREVIEW ? Promise.resolve(null) : new Promise(r => {
 });
 const tx = (store, mode, f) => idb ? new Promise((ok, no) => { const t = idb.transaction(store, mode), q = f(t.objectStore(store)); t.oncomplete = () => ok(q.result); t.onerror = t.onabort = () => no(t.error); }) : Promise.resolve();
 const fail = () => toast('Speichern hat nicht geklappt. Ist der Speicher voll?');
-const putAct = a => tx('act', 'readwrite', s => s.put({id: a.id, kind: a.kind, title: a.title, note: a.note, car: a.car, pts: a.pts})).catch(fail);
-const delAct = id => tx('act', 'readwrite', s => s.delete(id)).catch(fail);
+const putAct = a => { siBald(); return tx('act', 'readwrite', s => s.put({id: a.id, kind: a.kind, title: a.title, note: a.note, car: a.car, pts: a.pts})).catch(fail); };
+const delAct = id => { if (Si) { Si.weg.push(id); siMerk(); siBald(); } return tx('act', 'readwrite', s => s.delete(id)).catch(fail); };
 const kv = (k, v) => tx('kv', 'readwrite', s => s.put(v, k)).catch(fail);
-const save = () => kv('set', S);
+const save = () => { siBald(); return kv('set', S); };
 let S = {cars: [], segs: [], ziel: 0, kind: 'auto', schutz: false, trim: true, base: 'eigen', stil: 'auto', orte: ['markt', 'tanken', 'laden', 'essen', 'cafe', 'apotheke', 'arzt', 'wc'], ton: true, fav: [], gebiete: [], mist: 1, loc: false}, acts = [], seen = new Set();
 function index() {
   acts.forEach(a => { a.c ??= calc(a.pts); a.cells ??= cells(a.pts); });
@@ -149,11 +149,11 @@ new MutationObserver(recolor).observe(document.documentElement, {attributes: tru
 async function tiles(m) {
   const n = m._n = (m._n || 0) + 1; let l, tok;
   if (google(S.base) && gkey) try {
-    tok = await session(S.base); if (m._n !== n || !m._container) return;
+    tok = await session(S.base); if (m._n !== n || !m._mapPane) return;
     l = L.tileLayer(`https://tile.googleapis.com/v1/2dtiles/{z}/{x}/{y}?session=${encodeURIComponent(tok)}&key=${encodeURIComponent(gkey)}`, {maxZoom: 22, attribution: 'Google Maps', errorTileUrl: NONE});
   } catch (e) { toast('Google Maps lädt nicht: ' + e.message); }
   if (!l && S.base === 'eigen') try { l = await own(); } catch { toast('Die eigene Karte lädt gerade nicht. Ich zeige OpenStreetMap.'); l = osm(); }
-  if (m._n !== n || !m._container) return;
+  if (m._n !== n || !m._mapPane) return;
   m._base?.remove(); if (m._cop) { m.off('moveend', m._cop); m._cop = null; }
   m._base = (l || (S.base === 'osm' || S.base === 'eigen' ? osm() : sat())).addTo(m);
   if (tok) { let old = '', t; m._cop = () => { clearTimeout(t); t = setTimeout(async () => { try {
@@ -299,7 +299,7 @@ const liveAn = () => !!C.sitz && C.bis > Date.now();
 function dienst() { if (!NATIV) return; const auf = !!R && !R.paused; NATIV.dienst(auf, auf || !!N || liveAn(), !!F, !!Ra.an, (auf ? 'Freifahrt zeichnet auf' : N ? 'Freifahrt navigiert' : F ? 'Freifahrt-Funk läuft' : liveAn() ? 'Live-Standort ist an' : 'Radio läuft') + (liveAn() && (auf || N || F) ? ', live' : '')); }
 /* Live-Zeit abgelaufen: Hintergrunddienst und GPS beenden */
 setInterval(() => { if (!NATIV || !C.sitz || !C.bis || liveAn()) return; C.bis = 0; merken(); dienst(); if (document.hidden && !N && (!R || R.paused)) gpsOff(); if (view === 'crew' && !document.hidden) vCrew(); }, 20000);
-let bereit = false;
+let bereit = false, leseFehler = false;
 function gpsOff() { if (gid === 'nativ') NATIV.gps(false); else if (gid != null) navigator.geolocation.clearWatch(gid); gid = null; }
 function pos() { const e = $('#pos'); if (e) e.textContent = me ? `${grid(me.la, me.lo)}, ±${nf(me.acc)} m` : ''; }
 
@@ -322,9 +322,9 @@ function parse(s) {
 const pin = L.circleMarker([0, 0], {radius: 9, color: '#fff', weight: 3, fillColor: '#0d2b2f', fillOpacity: 1, interactive: false});
 let spot = null, ziel = null;
 function place(la, lo, acc, ort) {
-  spot = [la, lo]; folgt = null; ziel = ort?.name || ''; favOrt = ort?.fav ? S.fav.find(f => f.id === ort.fav) : {la, lo, name: ort?.name || '', art: S.fav.some(f => f.art === 'haus') || ort ? 'stern' : 'haus'}; pin.setLatLng(spot).addTo(map).bringToFront();
+  spot = [la, lo]; folgt = null; ziel = ort?.name || ''; const dazu = sammel || N && !N.wer; favOrt = ort?.fav ? S.fav.find(f => f.id === ort.fav) : {la, lo, name: ort?.name || '', art: S.fav.some(f => f.art === 'haus') || ort ? 'stern' : 'haus'}; pin.setLatLng(spot).addTo(map).bringToFront();
   open(`${head(ort ? esc(ort.name || KAT[ort.kat]?.name || 'Ort') : 'Punkt auf der Karte')}${ort?.kat ? `<div class="row">${zeichen(ort, 36)}<b>${KUECHE[ort.kueche]?.[0] || KAT[ort.kat].name}</b>${me ? `<span class="mute">${km(dist([me.la, me.lo], spot))} Luftlinie</span>` : ''}</div>` : ''}
-  <div class="row"><button class="go" data-do="route">Hierhin navigieren</button><button data-do="fav">${ort?.fav ? 'Lieblingsort ändern' : 'Als Lieblingsort speichern'}</button></div>
+  <div class="row">${dazu ? '<button class="go" data-do="stoppdazu">Als Zwischenstopp</button>' : ''}<button class="${dazu ? '' : 'go'}" data-do="route">Hierhin navigieren</button>${C.crews.length ? '<button data-do="treffneu">Als Treffpunkt</button>' : ''}<button data-do="fav">${ort?.fav ? 'Lieblingsort ändern' : 'Als Lieblingsort speichern'}</button></div>
   <details><summary>Koordinaten und andere Apps</summary><div class="row">${link(G + 'dir/?api=1&destination=' + ll(spot), 'Google Maps')}${link(A + 'daddr=' + ll(spot), 'Apple Karten')}</div>
   <div><p class="mute">Militärkoordinaten (MGRS)</p><p class="big">${grid(la, lo)}</p><p class="mute">GPS: ${deg(la, lo)}${acc ? `, Genauigkeit etwa ${nf(acc)} m` : ''}</p></div>
   <div class="row"><button data-do="copy" data-k="m">MGRS kopieren</button><button data-do="copy" data-k="g">GPS kopieren</button></div></details>`);
@@ -340,7 +340,7 @@ let favOrt = null;
 let treffer = [], kuechen = Object.keys(KUECHE);
 const mitte = () => me ? [me.la, me.lo] : [map.getCenter().lat, map.getCenter().lng];
 function coord() {
-  open(`${head('Wohin?')}<form id="gof" style="display:grid;gap:12px"><div class="row" style="flex-wrap:nowrap"><input id="go" type="search" required autocomplete="off" aria-label="Name, Straße oder Koordinaten" placeholder="Name, Straße, Koordinaten"><button class="go">Suchen</button></div></form>${liveLeute().length ? `<div>${liveLeute().map(personKnopf).join('')}</div>` : ''}<div class="fav">${['haus', 'arbeit'].filter(k => !S.fav.some(f => f.art === k)).map(k => `<button data-do="favneu" data-k="${k}">${favBild(k)}${FAV[k].name} festlegen</button>`).join('')}${[...S.fav].sort((a, b) => Object.keys(FAV).indexOf(a.art) - Object.keys(FAV).indexOf(b.art)).map(f => `<button data-do="favgeh" data-id="${esc(f.id)}">${favBild(f.art)}${esc(f.name)}</button>`).join('')}</div><div class="kats raster">${Object.keys(KAT).map(k => `<button data-do="nahe" data-k="${k}">${symbol(k)}${KAT[k].name}</button>`).join('')}</div><div id="erg" aria-live="polite"><p class="mute">Umkreis etwa 8 km ${me ? 'um deinen Standort' : 'um die Kartenmitte'}. ${PREVIEW ? '' : '<button class="txt" data-do="here">Meinen Standort zeigen</button>'}</p></div>`);
+  open(`${head(sammel || N && !N.wer ? 'Zwischenstopp' : 'Wohin?')}<form id="gof" style="display:grid;gap:12px"><div class="row" style="flex-wrap:nowrap"><input id="go" type="search" required autocomplete="off" aria-label="Name, Straße oder Koordinaten" placeholder="Name, Straße, Koordinaten"><button class="go">Suchen</button></div></form>${liveLeute().length ? `<div>${liveLeute().map(personKnopf).join('')}</div>` : ''}<div class="fav">${['haus', 'arbeit'].filter(k => !S.fav.some(f => f.art === k)).map(k => `<button data-do="favneu" data-k="${k}">${favBild(k)}${FAV[k].name} festlegen</button>`).join('')}${[...S.fav].sort((a, b) => Object.keys(FAV).indexOf(a.art) - Object.keys(FAV).indexOf(b.art)).map(f => `<button data-do="favgeh" data-id="${esc(f.id)}">${favBild(f.art)}${esc(f.name)}</button>`).join('')}</div><div class="kats raster">${Object.keys(KAT).map(k => `<button data-do="nahe" data-k="${k}">${symbol(k)}${KAT[k].name}</button>`).join('')}</div>${sammel || N ? '' : '<button data-do="tour" style="min-height:56px;gap:10px"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M4 12a8 8 0 0114-5.300L21 9M21 4v5h-5M20 12a8 8 0 01-14 5.300L3 15M3 20v-5h5"/></svg>Rundtour ab hier</button>'}<div id="erg" aria-live="polite"><p class="mute">Umkreis etwa 8 km ${me ? 'um deinen Standort' : 'um die Kartenmitte'}. ${PREVIEW ? '' : '<button class="txt" data-do="here">Meinen Standort zeigen</button>'}</p></div>`);
 }
 async function finden(test, genug, was, essen, ringe) {
   const box = $('#erg'); box.innerHTML = '<p>Suche …</p>'; box.scrollIntoView({block: 'nearest'});
@@ -354,7 +354,7 @@ async function finden(test, genug, was, essen, ringe) {
 const favZeig = f => place(f.la, f.lo, 0, {name: f.name, fav: f.id});
 /* Tippen auf ein Symbol */
 async function tipp(e) {
-  if (liveTipp(e)) return;
+  if (liveTipp(e) || treffTipp(e)) return;
   const nahF = S.fav.map(f => [f, map.latLngToContainerPoint([f.la, f.lo]).distanceTo(e.containerPoint)]).filter(x => x[1] < 24).sort((a, b) => a[1] - b[1])[0]; if (nahF) return favZeig(nahF[0]);
   const p = e.latlng.wrap(), X = zuX(p.lng), Y = zuY(p.lat); let b = null;
   if (S.base === 'eigen' && map.getZoom() >= 15) try {
@@ -364,23 +364,23 @@ async function tipp(e) {
   b ? place(b.la, b.lo, 0, b) : place(p.lat, p.lng);
 }
 /* Navigation */
-let N = null, plan = null, simN = null, suchtRoute = false;
+let routeNr = 0, N = null, plan = null, simN = null, suchtRoute = false;
 const artVon = k => motor(k) ? 'motor' : k === 'rad' ? 'rad' : 'fuss';
 const weite = m => m < 950 ? Math.max(0, Math.round(m / 10) * 10) + ' m' : nf(m / 1000, 1) + ' km';
-const dauer = s => s < 3570 ? Math.max(1, Math.round(s / 60)) + ' min' : Math.floor(s / 3600) + ' h ' + Math.round(s % 3600 / 60) + ' min';
+const dauer = s => { const m = Math.max(1, Math.round(s / 60)); return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + m % 60 + ' min'; };
 async function route(k) {
   if (typeof k === 'string') { S.kind = k; save(); } if (!me) { gpsOn(); return toast('Ich brauche zuerst deinen Standort. Tippe auf der Karte auf den Standort-Knopf.'); }
   const wer = folgt, lv = wer && liveVon(wer); if (lv) spot = zuOrt(lv); const z = [...spot], name = ziel; open(`${head('Route')}<p id="rp">Berechne auf dem Gerät …</p><div class="bar"><i id="rb" style="width:3%"></i></div>`);
-  try { plan = await plane([me.la, me.lo], z, artVon(S.kind), await quelle(), f => { const b = $('#rb'); if (b) b.style.width = f * 100 + '%'; }); } catch (e) { if ($('#rp')) open(`${head('Route')}<p>${esc(e.message)}</p><div class="row">${link(G + 'dir/?api=1&destination=' + ll(z), 'Google Maps')}${link(A + 'daddr=' + ll(z), 'Apple Karten')}</div>`); return; }
+  const nr = ++routeNr, mot = motor(S.kind); try { const p = await planeAlle([me.la, me.lo], wer ? [] : stopps, z, artVon(S.kind), await quelle(), f => { const b = $('#rb'); if (b && nr === routeNr) b.style.width = f * 100 + '%'; }, mot && !!S.kurvig && !wer); if (nr !== routeNr) return; plan = p; } catch (e) { if (nr === routeNr && $('#rp')) open(`${head('Route')}<p>${esc(e.message)}</p>${viaListe()}<div class="row">${link(G + 'dir/?api=1&destination=' + ll(z), 'Google Maps')}${link(A + 'daddr=' + ll(z), 'Apple Karten')}</div>`); return; }
   if (!$('#rp')) return; plan.name = name; plan.wer = wer;
-  open(`${head(name ? esc(name) : 'Route')}<div class="seg">${[['auto', 'Auto'], ['rad', 'Rad'], ['gehen', 'Zu Fuß']].map(([k, n]) => `<button data-do="rart" data-k="${k}" aria-pressed="${artVon(S.kind) === artVon(k)}">${n}</button>`).join('')}</div><div class="nums"><div><b>${weite(plan.laenge)}</b><span>Strecke</span></div><div><b>${dauer(plan.zeit)}</b><span>geschätzt</span></div></div><div class="row"><button class="go" data-do="los">Navigation starten</button><button data-do="ton" aria-pressed="${S.ton}">Ansage: ${S.ton ? 'an' : 'aus'}</button></div>
+  open(`${head(name ? esc(name) : 'Route')}<div class="seg">${[['auto', 'Auto'], ['rad', 'Rad'], ['gehen', 'Zu Fuß']].map(([k, n]) => `<button data-do="rart" data-k="${k}" aria-pressed="${artVon(S.kind) === artVon(k)}">${n}</button>`).join('')}</div>${mot && !wer && !FRAMED ? `<div class="seg" role="group" aria-label="Strecke">${[['0', 'Schnell'], ['1', 'Kurvig']].map(([k, n]) => `<button data-do="kurve" data-k="${k}" aria-pressed="${!!S.kurvig === (k === '1')}">${n}</button>`).join('')}</div>` : ''}${viaListe()}<div class="nums"><div><b>${weite(plan.laenge)}</b><span>Strecke</span></div><div><b>${dauer(plan.zeit)}</b><span>geschätzt</span></div></div><div class="row"><button class="go" data-do="los">Navigation starten</button>${wer ? '' : '<button data-do="stoppneu">Zwischenstopp</button>'}<button data-do="ton" aria-pressed="${S.ton}">Ansage: ${S.ton ? 'an' : 'aus'}</button></div>
   ${wer ? `<p><b>Das Ziel wandert mit.</b> Fährt ${esc(name)} weiter, passt sich die Route von allein an.</p>` : ''}<p class="mute">Der Planer kennt Einbahnstraßen, aber keine Abbiegeverbote, Sperrungen oder Staus. Schilder gehen immer vor.${plan.fehlt ? ' Für einen Teil der Gegend fehlen Kartendaten.' : ''}</p>
   <div>${plan.start ? `<div class="schritt"><b>Start</b><span>${esc(plan.start)}</span></div>` : ''}${plan.schritte.map(s => `<div class="schritt"><b>${weite(s.d)}</b><span>${esc(s.text)}</span></div>`).join('')}</div>`);
   spot = z; ziel = name; folgt = wer;
 }
 function sag(t) { if (!S.ton) return; if (NATIV) return NATIV.sag(t); try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = 'de-DE'; speechSynthesis.speak(u); } catch {} }
 function los() {
-  N = {...plan, pos: 0, ix: 0, gesagt: new Set(), weg: 0, neuT: Date.now()}; follow = true; if (N.wer) klSag(N.wer, 'komme'); sheet.close(); location.hash = 'karte'; wake(); dienst();
+  sammel = null; stopps = []; N = {...plan, via: [...(plan.via || [])], schritte: plan.schritte, pos: 0, ix: 0, gesagt: new Set(), weg: 0, neuT: Date.now()}; follow = true; if (N.wer) klSag(N.wer, 'komme'); sheet.close(); location.hash = 'karte'; wake(); dienst();
   map.setView([me.la, me.lo], 17, {animate: false}); sag(N.wer ? `Navigation zu ${N.name} gestartet.` : 'Navigation gestartet.');
   if (FRAMED) { clearInterval(simN); simN = setInterval(() => { if (!N) return clearInterval(simN); const d = N.sd = (N.sd || 0) + (N.art === 'motor' ? 6 : 2.5); if (N.wer) demoFahrt(N.wer); vjetzt = N.art === 'motor' ? 48 + 9 * Math.sin(d / 60) : N.art === 'rad' ? 18 : 5; zeiger(); const [p, w] = stelle(N, d); me = {la: p[0], lo: p[1], acc: 5, head: w}; if (follow && !sheet.open) map.setView(p, map.getZoom(), {animate: false}); lotse(); fog(); }, 120); } else gpsOn();
   panel(); lotse(); fog();
@@ -390,24 +390,24 @@ function stopp(t) { N = null; clearInterval(simN); dienst(); NATIV?.wach(false);
 function lotse() {
   if (!N || !me) return; const c = Math.cos(me.la * Math.PI / 180), M = 111195; let bd = Infinity, bp = 0;
   const such = (von, bis) => { for (let i = 1; i < N.pts.length; i++) { if (N.cum[i] < von || N.cum[i - 1] > bis) continue; const a = N.pts[i - 1], b = N.pts[i], ax = (a[1] - me.lo) * c * M, ay = (a[0] - me.la) * M, dx = (b[1] - a[1]) * c * M, dy = (b[0] - a[0]) * M, t = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / (dx * dx + dy * dy || 1))), d = Math.hypot(ax + t * dx, ay + t * dy); if (d < bd) { bd = d; bp = N.cum[i - 1] + t * (N.cum[i] - N.cum[i - 1]); } } };
-  such(N.pos - 60, N.pos + 700); if (bd > 60) such(0, Infinity);
-  const ab = bd > 45 + Math.min(40, me.acc); N.weg = ab ? N.weg + 1 : 0; if (!ab) N.pos = bp;
-  if (N.weg > 4 && !suchtRoute) neu();
-  const rest = N.laenge - N.pos; if (rest < 25 && !ab && !N.wer) return stopp('Du hast dein Ziel erreicht.'); const lz = N.wer && liveVon(N.wer); if (lz && weitWeg(lz) < 60) return stopp(`Du bist bei ${N.name}.`);
+  such(N.pos - 60, N.pos + 700); if (bd > 60) N.tour ? such(N.pos, N.pos + 5000) : such(0, Infinity);
+  const ab = bd > 45 + Math.min(40, me.acc); N.weg = ab ? N.weg + 1 : 0; if (!ab) N.pos = bp; stoppCheck(ab);
+  if (N.weg > 4 && !suchtRoute) neu(); N.namen?.(N.ix, N.ix + 12);
+  const rest = N.laenge - N.pos; if (rest < 25 && !ab && !N.wer) { treffDa(); return stopp(N.tour ? 'Geschafft, die Rundtour ist zu Ende.' : 'Du hast dein Ziel erreicht.'); } treffEta(N.zeit * rest / N.laenge); const lz = N.wer && liveVon(N.wer); if (lz && weitWeg(lz) < 60) return stopp(`Du bist bei ${N.name}.`);
   while (N.ix < N.schritte.length - 1 && N.schritte[N.ix].d < N.pos - 4) N.ix++;
   const s = N.schritte[N.ix], d = s.d - N.pos, [fern, nah] = N.art === 'motor' ? [350, 70] : [90, 25];
-  if (!ab && !s.ziel) for (const [k, g] of [['n', nah], ['f', fern]]) if (d < g && !N.gesagt.has(N.ix + k)) { N.gesagt.add(N.ix + 'f'); N.gesagt.add(N.ix + k); sag((k === 'f' ? 'In ' + Math.round(d / 10) * 10 + ' Metern ' : 'Jetzt ') + s.text.replace(':', ',')); break; }
+  if (!ab && !s.ziel && s.text) for (const [k, g] of [['n', nah], ['f', fern]]) if (d < g && !(s.stopp && k === 'n') && !N.gesagt.has(N.ix + k)) { N.gesagt.add(N.ix + 'f'); N.gesagt.add(N.ix + k); sag((k === 'f' ? 'In ' + Math.round(d / 10) * 10 + ' Metern ' : 'Jetzt ') + s.text.replace(':', ',')); break; }
   if (document.hidden) return;
   const e = $('#navi'); e.hidden = false; $('#fog').hidden = true;
-  e.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${s.ziel ? '<path d="M6 21V4h12l-3 4 3 4H6"/>' : `<path d="M12 21v-9"/><g transform="rotate(${Math.round(s.w)} 12 12)"><path d="M12 12V4M8 7.500L12 3l4 4.500"/></g>`}</svg><div><b>${suchtRoute === true ? 'Neue Route …' : weite(d)}</b><p>${esc(s.ziel ? N.name || 'Ziel' : s.text)}</p></div><div class="row"><span>${N.wer ? `Zu ${esc(N.name)}${lz && alter(lz) > 90000 ? ` (Standort ${vor(lz.stand)})` : ', live'}<br>` : ''}Noch ${weite(rest)}, ${dauer(N.zeit * rest / N.laenge)}${FRAMED ? ' (Simulation)' : ''}</span><button data-do="ende">Beenden</button></div>`;
+  e.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${s.ziel || s.stopp ? '<path d="M6 21V4h12l-3 4 3 4H6"/>' : `<path d="M12 21v-9"/><g transform="rotate(${Math.round(s.w)} 12 12)"><path d="M12 12V4M8 7.500L12 3l4 4.500"/></g>`}</svg><div><b>${suchtRoute === true ? 'Neue Route …' : weite(d)}</b><p>${esc(s.ziel ? N.name || 'Ziel' : s.text || 'Weiter')}</p></div><div class="row"><span>${N.wer ? `Zu ${esc(N.name)}${lz && alter(lz) > 90000 ? ` (Standort ${vor(lz.stand)})` : ', live'}<br>` : ''}Noch ${weite(rest)}, ${dauer(N.zeit * rest / N.laenge)}${FRAMED ? ' (Simulation)' : ''}</span><span class="row" style="gap:6px">${N.wer || N.via.length && !N.via.some(v => v.leise) && N.via.length > 7 ? '' : '<button data-do="stoppsuche">Stopp</button>'}<button data-do="ende">Beenden</button></span></div>`;
 }
 async function neu(still) {
-  suchtRoute = still ? 'still' : true; const n = N, l = n.wer && liveVon(n.wer); n.neuT = Date.now();
+  suchtRoute = still ? 'still' : true; const n = N, l = n.wer && liveVon(n.wer); n.neuT = Date.now(); let gut = true;
   try {
-    const p = await plane([me.la, me.lo], l ? zuOrt(l) : n.nach, n.art, await quelle());
-    if (N === n) { N = {...p, name: n.name, wer: n.wer, neuT: Date.now(), pos: 0, ix: 0, gesagt: new Set(), weg: 0}; if (!still) sag('Neue Route.'); else if (p.schritte[0].text === n.schritte[n.ix]?.text) for (const k of ['n', 'f']) if (n.gesagt.has(n.ix + k)) N.gesagt.add(0 + k); }
-  } catch { n.weg = -20; }
-  suchtRoute = false; lotse(); fog();
+    const V = n.via || []; while (V[0]?.leise && (dist([me.la, me.lo], [V[0].la, V[0].lo]) < 1200 || V[1] && dist([me.la, me.lo], [V[1].la, V[1].lo]) < dist([V[0].la, V[0].lo], [V[1].la, V[1].lo]) * .7)) V.shift(); const p = await planeAlle([me.la, me.lo], l ? [] : V, l ? zuOrt(l) : n.nach, n.art, await quelle(), () => {}, !!n.kurvig && !l);
+    if (N === n) { N = {...p, name: n.name, wer: n.wer, tour: n.tour, treff: n.treff, neuT: Date.now(), pos: 0, ix: 0, gesagt: new Set(), weg: 0}; if (!still) sag('Neue Route.'); else if (p.schritte[0].text === n.schritte[n.ix]?.text) for (const k of ['n', 'f']) if (n.gesagt.has(n.ix + k)) N.gesagt.add(0 + k); }
+  } catch { n.weg = -20; gut = false; }
+  suchtRoute = false; lotse(); fog(); return gut;
 }
 /* Offline-Gebiete */
 let laedt = null;
@@ -520,14 +520,11 @@ function vFahrten() {
   <div class="seg tabs"><button data-do="tab" data-k="f" aria-pressed="${tab === 'f'}">Alle Fahrten</button><button data-do="tab" data-k="s" aria-pressed="${tab === 's'}">Segmente</button></div>` + (tab === 'f' ? `${acts.length > 5 ? `
   <div class="row" style="flex-wrap:nowrap"><input id="q" type="search" placeholder="Suchen" aria-label="Fahrten durchsuchen" value="${esc(q)}"><select id="filt" aria-label="Art filtern"><option value="">Alle Arten</option>${Object.entries(KINDS).map(([k, n]) => `<option value="${k}"${filt === k ? ' selected' : ''}>${n}</option>`).join('')}</select></div>` : ''}
   ${monate(L1, a => a.pts[0][3], a => a.c.dist, a => `<button class="act" data-do="show" data-id="${esc(a.id)}">${mini(a.pts, 150)}<span><h3>${esc(a.title)}</h3><span class="mute">${KINDS[a.kind]}, ${kurz(a.pts[0][3])}</span><span class="werte1"><b>${km(a.c.dist)}</b>${hms(a.c.move)}</span></span></button>`) || `<p style="margin-top:18px">${acts.length ? 'Nichts gefunden.' : 'Noch keine Fahrten. Starte eine auf der Karte oder hol dir alte Fahrten als GPX-Datei, zum Beispiel aus Strava.'}</p>`}<label class="file unten1">GPX-Dateien importieren<input id="gpx" type="file" accept=".gpx" multiple></label>`
-  : `${S.segs.map(s => { const t = acts.map(a => [a, match(s, a)]).filter(x => x[1]).sort((a, b) => a[1] - b[1]), b = t[0]?.[1]; return `<div class="kasten"><div><h3>${esc(s.name)}</h3><span class="mute">${KINDS[s.kind]}, ${nf(s.len / 1000, 2)} km</span></div><div>${t.slice(0, 5).map(([a, ms], i) => `<div class="split" style="grid-template-columns:76px 1fr 56px"><span>${new Date(a.pts[0][3]).toLocaleDateString('de-DE', {day: '2-digit', month: '2-digit', year: '2-digit'})}</span><div class="bar"><i style="width:${b / ms * 100}%${i ? ';opacity:.55' : ''}"></i></div><span>${hms(ms)}</span></div>`).join('') || '<p>Keine passende Fahrt mehr vorhanden.</p>'}</div><div><button class="txt" data-do="delseg" data-id="${esc(s.id)}" style="padding-left:0">Segment löschen</button></div></div>`; }).join('') || '<p style="margin-bottom:12px">Noch keine Segmente.</p>'}<p class="mute" style="margin-top:16px">Ein Segment ist ein Streckenstück, auf dem du deine Zeiten vergleichst. Lege es in einem Lauf oder einer Radfahrt an. Für Auto und Motorrad gibt es bewusst keine Zeitenjagd.</p>`);
+  : `${S.segs.map(s => { const t = acts.map(a => [a, match(s, a)]).filter(x => x[1]).sort((a, b) => a[1] - b[1]), b = t[0]?.[1]; return `<div class="kasten"><div><h3>${esc(s.name)}</h3><span class="mute">${KINDS[s.kind]}, ${nf(s.len / 1000, 2)} km</span></div><div>${t.slice(0, 5).map(([a, ms], i) => `<div class="split" style="grid-template-columns:76px 1fr 56px"><span>${new Date(a.pts[0][3]).toLocaleDateString('de-DE', {day: '2-digit', month: '2-digit', year: '2-digit'})}</span><div class="bar"><i style="width:${b / ms * 100}%${i ? ';opacity:.55' : ''}"></i></div><span>${hms(ms)}</span></div>`).join('') || '<p>Keine passende Fahrt mehr vorhanden.</p>'}</div><div><button class="txt" data-do="delseg" data-id="${esc(s.id)}" style="padding-left:0">Segment löschen</button></div></div>`; }).join('') || '<p style="margin-bottom:12px">Noch keine Segmente.</p>'}<p class="mute" style="margin-top:16px">Ein Segment ist ein Streckenstück, auf dem du deine Zeiten vergleichst. Lege es in einem Lauf oder einer Radfahrt an.</p>${bahnListe()}`);
 }
 const odo = c => +c.base + acts.filter(a => a.car === c.id).reduce((s, a) => s + a.c.dist, 0) / 1000;
 function vGarage() {
-  $('#v-garage').innerHTML = `<div class="row sp"><h1>Garage</h1><button data-do="car">Hinzufügen</button></div><div class="list" style="margin-top:20px">${S.cars.map(c => { const o = odo(c), n = acts.filter(a => a.car === c.id).length, left = c.next ? c.next - o : null; return `<div class="kasten"><div><h3 style="font-size:22px">${esc(c.name)}</h3><span class="mute">${[KINDS[c.kind], c.year, c.ps && c.ps + ' PS'].filter(Boolean).map(esc).join(', ')}</span></div>
-  <div class="nums"><div><b>${nf(o)} km</b><span>Kilometerstand</span></div><div><b>${n}</b><span>${n === 1 ? 'Fahrt' : 'Fahrten'} mit der App</span></div></div>
-  ${left != null ? `<div><b${left < 0 ? ' class="new"' : ''}>${left < 0 ? `Service seit ${nf(-left)} km überfällig` : `Service in ${nf(left)} km`}</b>${c.every ? `<div class="bar" style="margin-top:6px"><i style="width:${Math.min(100, Math.max(0, 100 - left / c.every * 100))}%"></i></div>` : ''}</div>` : ''}
-  <details><summary>Mehr</summary>${c.mods ? `<p style="white-space:pre-line">${esc(c.mods)}</p>` : ''}<div class="row"><button data-do="car" data-id="${esc(c.id)}">Bearbeiten</button>${left != null && c.every ? `<button data-do="service" data-id="${esc(c.id)}">Service erledigt</button>` : ''}</div></details></div>`; }).join('') || '<p>Noch leer. Lege dein Auto, Motorrad oder Rad an. Neue Kilometer werden dann automatisch dazugezählt.</p>'}</div>`;
+  $('#v-garage').innerHTML = `<div class="row sp"><h1>Garage</h1><button data-do="car">Hinzufügen</button></div><div class="list" style="margin-top:20px">${S.cars.map(autoKarte).join('') || '<p>Noch leer. Lege dein Auto, Motorrad oder Rad an. Neue Kilometer werden dann automatisch dazugezählt.</p>'}</div>`;
 }
 const week = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return d; };
 function vIch() {
@@ -542,7 +539,7 @@ function vIch() {
   best: bestBlock, abz: abzBlock
   })[stab]();
 }
-const einst = () => open(`${head('Einstellungen')}<h2>Sicherung</h2><p>Alles bleibt auf diesem Gerät, außer was du im Reiter „Crew“ selbst teilst. Beim Löschen der ${NATIV ? 'App' : 'Browserdaten'} geht es verloren, sichere es deshalb ab und zu.</p><div class="row"><button data-do="backup">Sicherung ${PREVIEW ? 'kopieren' : 'speichern'}</button><label class="file">Sicherung laden<input id="restore" type="file" accept=".json"></label></div>
+const einst = () => open(`${head('Einstellungen')}<h2>Automatische Sicherung</h2>${siBlock()}<h2>Sicherung als Datei</h2><p>Alles bleibt auf diesem Gerät, außer was du im Reiter „Crew“ selbst teilst oder automatisch sicherst. Beim Löschen der ${NATIV ? 'App' : 'Browserdaten'} geht es verloren, sichere es deshalb ab und zu.</p><div class="row"><button data-do="backup">Sicherung ${PREVIEW ? 'kopieren' : 'speichern'}</button><label class="file">Sicherung laden<input id="restore" type="file" accept=".json"></label></div>
   <h2>Wochenziel Sport</h2><label>Eigenes Ziel in km<input id="goal" type="number" inputmode="numeric" min="1" max="999" value="${S.ziel || ''}" placeholder="Automatisch"></label><p class="mute">Leer lassen, dann wächst das Ziel mit dir mit.</p>
   <h2>Privatsphäre</h2><label class="wahl" style="font-weight:400"><input id="schutz" type="checkbox"${S.schutz ? ' checked' : ''}>300 Meter um Start, Ziel, Zuhause und Arbeit verbergen</label><p class="mute">Gilt für Live-Standort, geteilte Fahrten und die Crew-Karte. Schon geteilte Fahrten ändern sich nicht.</p><label class="wahl" style="font-weight:400"><input id="trim" type="checkbox"${S.trim ? ' checked' : ''}>Beim GPX-Export Anfang und Ende (je 300 m) und alles rund um Zuhause und Arbeit weglassen</label>`);
 const VIEWS = {karte() { panel(); map.invalidateSize({pan: false}); if (passen) fit(); fog(); }, fahrten: vFahrten, garage: vGarage, ich: vIch, crew() { vCrew(); if (C.sitz) crewLaden(); }};
@@ -562,7 +559,7 @@ function show(a) {
   for (let i = 1; i < a.c.cum.length; i++) if (a.c.cum[i] - a.c.cum[i0] >= st) { sp.push((a.c.mov[i] - a.c.mov[i0]) * st / (a.c.cum[i] - a.c.cum[i0])); i0 = i; }
   const fast = Math.min(...sp), car = S.cars.find(c => c.id === a.car), hasE = a.pts.filter(p => p[2] != null).length > 5;
   open(`${head(esc(a.title))}<p class="mute">${KINDS[a.kind]}, ${day(a.pts[0][3])}, ${new Date(a.pts[0][3]).toLocaleTimeString('de-DE', {hour: '2-digit', minute: '2-digit'})} Uhr${car ? ', ' + esc(car.name) : ''}</p><div id="dmap"></div>${nums(a)}<div class="nums"><div><b>${hms(a.c.dur)}</b><span>Gesamtzeit</span></div>${hasE ? `<div><b>${nf(a.c.gain)} m</b><span>Anstieg</span></div>` : ''}<div><b>${nf(a.fresh)}</b><span>neue Felder</span></div></div>${a.note ? `<p style="white-space:pre-line">${esc(a.note)}</p>` : ''}
-  <div class="row">${teilKnopf(a)}<button data-do="edit">Bearbeiten</button><button data-do="gpx">GPX ${PREVIEW ? 'kopieren' : 'speichern'}</button><button class="txt" data-do="del">Löschen</button></div>
+  <div class="row">${teilKnopf(a)}${motor(a.kind) && kreise(a).length ? '<button data-do="runden">Rundenzeiten</button>' : ''}<button data-do="edit">Bearbeiten</button><button data-do="gpx">GPX ${PREVIEW ? 'kopieren' : 'speichern'}</button><button class="txt" data-do="del">Löschen</button></div>
   ${hasE ? '<h2>Höhenprofil</h2><svg id="prof" role="img" aria-label="Höhenprofil"></svg>' : ''}
   <details><summary>In Google Maps oder Apple Karten</summary><div class="row">${link(routeUrl(a), 'Strecke in Google Maps')}${link(A + 'daddr=' + ll(a.pts[0]), 'Zum Start mit Apple Karten')}</div><p class="mute">Google Maps bekommt Start, Ziel und drei Zwischenpunkte und kann dazwischen anders fahren.</p></details>
   ${sp.length > 1 ? `<details><summary>Abschnitte</summary><div>${sp.map((t, i) => `<div class="split"><span>${(i + 1) * st / 1000} km</span><div class="bar"><i style="width:${fast / t * 100}%"></i></div><span>${tempo(a.kind, st, t)}</span></div>`).join('')}</div></details>` : ''}
@@ -588,7 +585,7 @@ function edit(a, isNew) {
 }
 function carForm(c = {}) {
   const f = (id, l, v, x = 'type="number" inputmode="numeric" min="0"') => `<label>${l}<input id="${id}" ${x} value="${esc(v ?? '')}"></label>`;
-  open(`<h1 style="font-size:26px">${c.id ? 'Fahrzeug bearbeiten' : 'Neues Fahrzeug'}</h1><form id="carf" data-id="${esc(c.id || '')}" style="display:grid;gap:14px">${f('c-name', 'Name', c.name, 'required maxlength="60" placeholder="z. B. Golf 7"')}<label>Art<select id="c-kind">${['auto', 'motorrad', 'rad'].map(k => `<option value="${k}"${c.kind === k ? ' selected' : ''}>${KINDS[k]}</option>`).join('')}</select></label>${f('c-year', 'Baujahr', c.year)}${f('c-ps', 'Leistung in PS', c.ps)}${f('c-odo', 'Aktueller Kilometerstand', c.id ? Math.round(odo(c)) : '')}${f('c-next', 'Nächster Service bei km', c.next)}${f('c-every', 'Service alle … km', c.every)}<label>Umbauten und Notizen<textarea id="c-mods" rows="3" maxlength="1500">${esc(c.mods)}</textarea></label><div class="row"><button class="go">Speichern</button><button type="button" data-do="close">Abbrechen</button>${c.id ? `<button type="button" class="txt" data-do="delcar" data-id="${esc(c.id)}">Löschen</button>` : ''}</div></form>`);
+  open(`<h1 style="font-size:26px">${c.id ? 'Fahrzeug bearbeiten' : 'Neues Fahrzeug'}</h1><form id="carf" data-id="${esc(c.id || '')}" style="display:grid;gap:14px">${f('c-name', 'Name', c.name, 'required maxlength="60" placeholder="z. B. Golf 7"')}<label>Art<select id="c-kind">${['auto', 'motorrad', 'rad'].map(k => `<option value="${k}"${c.kind === k ? ' selected' : ''}>${KINDS[k]}</option>`).join('')}</select></label>${f('c-year', 'Baujahr', c.year)}${f('c-ps', 'Leistung in PS', c.ps)}${f('c-odo', 'Aktueller Kilometerstand', c.id ? Math.round(odo(c)) : '')}<label>Antrieb<select id="c-antrieb">${[['', 'Benzin oder Diesel'], ['strom', 'Strom']].map(([k, n]) => `<option value="${k}"${(c.antrieb || '') === k ? ' selected' : ''}>${n}</option>`).join('')}</select></label><label>Umbauten und Notizen<textarea id="c-mods" rows="3" maxlength="1500">${esc(c.mods)}</textarea></label><div class="row"><button class="go">Speichern</button><button type="button" data-do="close">Abbrechen</button>${c.id ? `<button type="button" class="txt" data-do="delcar" data-id="${esc(c.id)}">Löschen</button>` : ''}</div></form>`);
 }
 document.addEventListener('submit', e => {
   e.preventDefault(); const val = i => $('#' + i).value.trim();
@@ -596,14 +593,15 @@ document.addEventListener('submit', e => {
     const [a, isNew] = pending; Object.assign(a, {title: val('f-title') || 'Fahrt', kind: val('f-kind'), car: val('f-car'), note: val('f-note')});
     const alt = isNew && stand(); if (isNew) { acts.push(a); R = null; keep(); } putAct(a); index(); if (!alt || !jubel(alt)) sheet.close(); draw(); if (C.karte) karteHoch().catch(() => {}); if (isNew) toast(`Gespeichert. ${nf(a.fresh)} neue Felder entdeckt.`);
   } else if (e.target.id === 'carf') {
-    const id = e.target.dataset.id, c = S.cars.find(x => x.id === id) || {id: uid(), base: 0}, n = i => val(i) === '' ? '' : +val(i);
-    Object.assign(c, {name: val('c-name'), kind: val('c-kind'), year: n('c-year'), ps: n('c-ps'), next: n('c-next'), every: n('c-every'), mods: val('c-mods')});
+    const id = e.target.dataset.id, c = S.cars.find(x => x.id === id) || {id: uid(), base: 0, wart: [], tank: []}, n = i => val(i) === '' ? '' : +val(i);
+    Object.assign(c, {name: val('c-name'), kind: val('c-kind'), year: n('c-year'), ps: n('c-ps'), antrieb: val('c-antrieb'), mods: val('c-mods')});
     if (!id) { c.base = +n('c-odo'); S.cars.push(c); } else if (n('c-odo') !== Math.round(odo(c))) c.base += n('c-odo') - odo(c);
-    save(); sheet.close(); draw();
+    save(); sheet.close(); draw(); if (!id) toast('Gespeichert. Trag unter „Wartung“ ein, woran ich dich erinnern soll.');
   } else if (e.target.id === 'favf') {
     const art = val('v-art'), id = e.target.dataset.id, n = val('v-name') || FAV[art].name; if (art !== 'stern') S.fav = S.fav.filter(f => f.art !== art || f.id === id);
     if (id) Object.assign(S.fav.find(f => f.id === id), {art, name: n}); else S.fav.push({id: uid(), art, name: n, la: favOrt.la, lo: favOrt.lo});
     save(); sheet.close(); fog(); if (C.karte) karteHoch().catch(() => {}); toast(`„${n}“ gespeichert.`);
+  } else if (WERKFORM[e.target.id]) { WERKFORM[e.target.id](val, e.target);
   } else if (CREWFORM[e.target.id]) { tu(e.target.querySelector('button'), () => CREWFORM[e.target.id](val));
   } else if (e.target.id === 'keyf') {
     const k = val('gkey'); if (!k) return; gkey = k; sess = {}; kv('gkey', k); if (!google(S.base)) S.base = 'satellite'; save(); tiles(map); layers();
@@ -653,14 +651,16 @@ document.addEventListener('change', async e => {
     index(); draw(); toast(`${ok} importiert${dup ? `, ${dup} schon vorhanden` : ''}${bad ? `, ${bad} nicht lesbar (Datei braucht Punkte mit Zeitangabe)` : ''}.`);
   }
   if (t.id === 'restore') try {
-    const d = JSON.parse(await t.files[0].text());
+    const n = await einspielen(JSON.parse(await t.files[0].text())); toast(`${n} Fahrten wiederhergestellt.`);
+  } catch { toast('Das ist keine gültige Freifahrt-Sicherung.'); }
+});
+async function einspielen(d) {
     const good = d.acts.filter(a => KINDS[a.kind] && a.id && Array.isArray(a.pts) && a.pts.length > 1 && a.pts.every(p => isFinite(p[0]) && isFinite(p[1]) && isFinite(p[3])));
     const isNew = good.filter(a => !acts.some(b => b.id === a.id)).map(({id, kind, title, note, car, pts}) => ({id, kind, title, note, car, pts}));
     for (const a of isNew) { acts.push(a); await putAct(a); }
-    for (const k of ['cars', 'segs', 'fav']) for (const o of d.set?.[k] || []) if (o.id && (k === 'fav' ? FAV[o.art] && isFinite(o.la) && isFinite(o.lo) : KINDS[o.kind]) && !S[k].some(p => p.id === o.id)) S[k].push(o);
-    save(); index(); draw(); toast(`${isNew.length} Fahrten wiederhergestellt.`);
-  } catch { toast('Das ist keine gültige Freifahrt-Sicherung.'); }
-});
+    for (const k of ['cars', 'segs', 'fav', 'bahnen']) for (const o of d.set?.[k] || []) if (o.id && (k === 'bahnen' ? isFinite(o.la) && isFinite(o.lo) && Array.isArray(o.zeiten) : k === 'fav' ? FAV[o.art] && isFinite(o.la) && isFinite(o.lo) : KINDS[o.kind]) && !(S[k] ??= []).some(p => p.id === o.id)) S[k].push(o);
+    S.ziel ||= +d.set?.ziel || 0; werkAuf(); save(); index(); draw(); fog(); return isNew.length;
+}
 document.addEventListener('input', e => { if (e.target.id === 'go') e.target.setCustomValidity(''); if (e.target.id === 'q') { q = e.target.value; const p = e.target.selectionStart; vFahrten(); $('#q').focus(); $('#q').setSelectionRange(p, p); } });
 
 /* ---------- Knöpfe ---------- */
@@ -670,7 +670,7 @@ const DO = {
   favneu: d => { if (!me) { sheet.close(); return toast('Tippe auf der Karte auf den Ort und dann auf „Als Lieblingsort speichern“.'); } favOrt = {la: me.la, lo: me.lo, art: d.k, name: FAV[d.k].name}; favForm(favOrt); toast('Dein jetziger Standort. Für einen anderen Ort: schließen und auf die Karte tippen.'); },
   favweg: () => { const f = favOrt; S.fav = S.fav.filter(x => x !== f); save(); sheet.close(); fog(); toast('Lieblingsort gelöscht.', 'Rückgängig', () => { S.fav.push(f); save(); fog(); }); },
   gross: () => gross(true), grosszu: () => gross(false),
-  reiter: d => layers(d.k), coord, here, layers: () => layers('stil'), route: () => route(), rart: d => route(d.k), los, ende: () => stopp('Navigation beendet.'),
+  reiter: d => layers(d.k), coord, here, layers: () => layers('stil'), route: () => { sammel = null; stopps = []; if (N) stopp(); route(); }, rart: d => route(d.k), los, ende: () => stopp('Navigation beendet.'),
   ort: d => { const o = treffer[+d.i]; follow = false; map.setView([o.la, o.lo], 17); place(o.la, o.lo, 0, o); }, nahe: d => finden((e, p) => e === 'poi' && KAT[d.k].ist(p), d.k === 'essen' ? 60 : 12, KAT[d.k].name, d.k === 'essen' ? '' : undefined),
   kueche: d => finden((e, p) => e === 'poi' && passt(p, d.k), KETTE[d.k] ? 3 : 12, KUECHE[d.k][0], d.k, Pk.da.size ? 14 : 6),
   kat: d => { S.orte = S.orte.includes(d.k) ? S.orte.filter(k => k !== d.k) : [...S.orte, d.k]; save(); const y = sheet.scrollTop; layers(); sheet.scrollTop = y; tiles(map); },
@@ -687,7 +687,6 @@ const DO = {
   del: () => { const a = cur; acts = acts.filter(b => b !== a); delAct(a.id); if (C.geteilt[a.id]) zurueck(a.id).catch(() => toast('Die geteilte Kopie ist noch online. Lösche sie im Reiter „Crew“ später.')); index(); sheet.close(); draw(); toast('Fahrt gelöscht.', 'Rückgängig', () => { acts.push(a); putAct(a); index(); draw(); }); },
   discard: (d, b) => { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Wirklich verwerfen?'; return; } R = null; keep(); sheet.close(); draw(); },
   car: d => carForm(S.cars.find(c => c.id === d.id)),
-  service: d => { const c = S.cars.find(c => c.id === d.id), old = c.next; c.next = Math.round(odo(c) + c.every); save(); draw(); toast(`Nächster Service bei ${nf(c.next)} km.`, 'Rückgängig', () => { c.next = old; save(); draw(); }); },
   delcar: d => { const c = S.cars.find(c => c.id === d.id); S.cars = S.cars.filter(x => x !== c); save(); sheet.close(); draw(); toast('Fahrzeug gelöscht.', 'Rückgängig', () => { S.cars.push(c); save(); draw(); }); },
   delseg: d => { const s = S.segs.find(c => c.id === d.id); S.segs = S.segs.filter(x => x !== s); save(); draw(); toast('Segment gelöscht.', 'Rückgängig', () => { S.segs.push(s); save(); draw(); }); },
   backup: () => give('freifahrt-sicherung.json', JSON.stringify({app: 'freifahrt', set: S, acts: acts.map(({id, kind, title, note, car, pts}) => ({id, kind, title, note, car, pts}))}), 'application/json')
@@ -704,7 +703,7 @@ function loop(seed, r, mean, kmh, t0, step) {
 const simTrack = k => loop(9.4, motor(k) ? 5 : 1.6, 1, {auto: 62, motorrad: 70, rad: 23, lauf: 10.5, gehen: 5}[k], Date.now(), motor(k) ? 60 : 20);
 function demo() {
   const ago = (d, h) => { const x = new Date(); x.setDate(x.getDate() - d); x.setHours(h, 12, 0, 0); return +x; };
-  S.cars = [{id: 'a', name: 'Golf 7 Variant', kind: 'auto', year: 2017, ps: 150, base: 98240, next: 104000, every: 15000, mods: 'Sommer: 18 Zoll\nWinter: 16 Zoll\nDachbox liegt im Keller'}, {id: 'b', name: 'Gravelbike', kind: 'rad', year: 2022, base: 1860, next: 2500, every: 1000, mods: ''}];
+  S.cars = [{id: 'a', name: 'Golf 7 Variant', kind: 'auto', year: 2017, ps: 150, base: 98240, wart: [{id: 'w1', name: 'Ölwechsel', km: 104000, tag: '', ekm: 15000, emon: ''}, {id: 'w2', name: 'TÜV', km: '', tag: plusMon(1), ekm: '', emon: 24}], tank: [{id: 't1', t: ago(30, 9), km: 97100, l: 48, p: 81.5, voll: true}, {id: 't2', t: ago(12, 9), km: 97840, l: 45.1, p: 77.9, voll: true}], mods: 'Sommer: 18 Zoll\nWinter: 16 Zoll\nDachbox liegt im Keller'}, {id: 'b', name: 'Gravelbike', kind: 'rad', year: 2022, base: 1860, wart: [{id: 'w3', name: 'Kette pflegen', km: 1950, tag: '', ekm: 300, emon: ''}], tank: [], mods: ''}];
   S.fav = [{id: 'h', art: 'haus', name: 'Zuhause', la: 51.7139, lo: 10.5178}, {id: 'w', art: 'arbeit', name: 'Arbeit', la: 51.7262, lo: 10.6105}];
   acts = [[1, 6.5, 'auto', 'Kurvenrunde am Sonntag', 58, 1, 11, 'a'], [2, 4.2, 'rad', 'Schotter und Aussicht', 21, 4, 15, 'b'], [3.3, 1.1, 'lauf', 'Feierabendrunde', 10.9, 2, 18, ''], [3.3, 1.1, 'lauf', 'Lockerer Dauerlauf', 10.1, 9, 18, ''], [3.3, 1.1, 'lauf', 'Tempo getestet', 11.6, 16, 17, ''], [4.6, 8.5, 'auto', 'Abendfahrt über die Dörfer', 63, 12, 19, 'a'], [6.1, 7, 'auto', 'Umweg zum Baumarkt', 49, 24, 10, 'a'], [7.7, 5, 'rad', 'Große Talrunde', 23, 31, 9, 'b'], [5.2, 6, 'auto', 'Ausflug mit Picknick', 55, 38, 12, 'a']]
     .map(([s, r, kind, title, v, d, h, car], i) => ({id: 'd' + i, kind, title, note: '', car, pts: loop(s, r, i, v, ago(d, h), motor(kind) ? 60 : 20)}));
@@ -723,12 +722,12 @@ function demo() {
       const l = await tx('kv', 'readonly', s => s.get('live'));
       if (NATIV && l?.lief && l.pts?.length) { R = {...l, paused: false, pausedAt: 0, speed: 0, dist: calc(l.pts).dist}; }
       else if (l?.pts?.length > 1) { R = {...l, speed: 0, gap: true, dist: calc(l.pts).dist}; setTimeout(() => toast('Deine letzte Aufzeichnung wurde wiederhergestellt.'), 300); }
-    } catch { toast('Gespeicherte Daten konnten nicht gelesen werden.'); }
+    } catch { leseFehler = true; toast('Gespeicherte Daten konnten nicht gelesen werden.'); }
     if (!idb) toast('Dieser Browser speichert nichts dauerhaft (privater Modus?).');
     navigator.storage?.persist?.();
     if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
   }
-  if (!STILE[S.stil]) S.stil = 'auto'; crewStart();
+  if (!STILE[S.stil]) S.stil = 'auto'; await siStart(); werkAuf(); crewStart();
   dress(); index(); tiles(map); seite(); fit(); if (PREVIEW) map.setView([me.la, me.lo], 12); fog(); bereit = true; if (S.loc || R) gpsOn(); if (R && !R.paused) run(); if (NATIV) { R ? nativ() : NATIV.leeren(); NATIV.laeuft(); }
-  if (!PREVIEW) setTimeout(pkStart, 4000);
+  if (!PREVIEW) { setTimeout(pkStart, 4000); setTimeout(werkWarnen, 9000); }
 })();

@@ -1,6 +1,6 @@
 'use strict';
 /* Abzeichen mit Stufen, Bestleistungen und Wochenaufgaben. Alles wird aus den gespeicherten Fahrten berechnet, die Ziele wachsen mit.
-   Für Auto und Motorrad gibt es bewusst keine Tempo-Rekorde. */
+   Für Auto und Motorrad gibt es Zeiten nur auf Rennstrecken (runden.js). */
 const summe = (L, f) => L.reduce((s, a) => s + f(a), 0), kmVon = (...k) => summe(acts.filter(a => k.includes(a.kind)), a => a.c.dist) / 1000, beginn = a => new Date(a.pts[0][3]), tagNr = t => { const d = new Date(t); return Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5); }, wocheNr = t => Math.floor((tagNr(t) + 3) / 7);
 function serie() { const W = [...new Set(acts.map(a => wocheNr(beginn(a))))].sort((a, b) => a - b); let b = 0, n = 0, l = null; for (const w of W) { n = w - 1 === l ? n + 1 : 1; l = w; b = Math.max(b, n); } return b; }
 /* Name, Wert, Stufen, Einheit. Nach der letzten Stufe verdoppelt sich das Ziel immer weiter. */
@@ -75,7 +75,7 @@ function abzBlock() {
 }
 function bestBlock() {
   const X = rekorde(); if (!X.length) return '<p>Deine Bestleistungen erscheinen nach der ersten Fahrt.</p>'; const g = [...new Set(X.map(x => x.r.g))];
-  return g.map((n, i) => `<h2${i ? '' : ' class="erst"'}>${n}</h2>${X.filter(x => x.r.g === n).map(x => { const z = zielVon(x.r, x.V); return `<button class="rek" data-do="rekord" data-i="${x.i}"><span>${x.r.n}${frisch(x) ? ' <em>Neu</em>' : ''}<small>${z ? 'Nächstes Ziel: ' + rform(x.r, z) : 'Starke Tour. Denk an Pausen.'}</small></span><b>${rform(x.r, x.V.at(-1).w)}</b></button>`; }).join('')}`).join('') + '<p class="mute" style="margin-top:18px">Tippe auf eine Bestleistung für deinen Verlauf. Für Auto und Motorrad gibt es keine Tempo-Rekorde.</p>';
+  return g.map((n, i) => `<h2${i ? '' : ' class="erst"'}>${n}</h2>${X.filter(x => x.r.g === n).map(x => { const z = zielVon(x.r, x.V); return `<button class="rek" data-do="rekord" data-i="${x.i}"><span>${x.r.n}${frisch(x) ? ' <em>Neu</em>' : ''}<small>${z ? 'Nächstes Ziel: ' + rform(x.r, z) : 'Starke Tour. Denk an Pausen.'}</small></span><b>${rform(x.r, x.V.at(-1).w)}</b></button>`; }).join('')}`).join('') + '<p class="mute" style="margin-top:18px">Tippe auf eine Bestleistung für deinen Verlauf. Für Auto und Motorrad gibt es Zeiten nur auf Rennstrecken, siehe „Segmente“.</p>';
 }
 function rekordBlatt(i) {
   const r = REK[i], V = verlauf(r); if (!V.length) return; const z = zielVon(r, V), w = V.map(x => x.w), W = z ? [...w, z] : w, lo = Math.min(...W), hi = Math.max(...W), n = W.length, X = j => n < 2 ? 160 : 14 + j * 292 / (n - 1), Y = v => hi === lo ? 60 : (r.zeit ? (v - lo) : (hi - v)) / (hi - lo) * 88 + 16, P = W.map((v, j) => X(j).toFixed(1) + ' ' + Y(v).toFixed(1));

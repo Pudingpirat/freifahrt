@@ -8,7 +8,7 @@ const pkOp = (art, f) => new Promise((ok, no) => { if (!Pk.db) return no(Error('
 Pk.bereit = PFRAME ? Promise.resolve() : (async () => {
   try {
     Pk.db = await new Promise((ok, no) => { const r = indexedDB.open('freifahrt-karten', 1); r.onupgradeneeded = () => r.result.createObjectStore('b'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
-    const K = await pkOp('readonly', s => s.getAllKeys()), V = await pkOp('readonly', s => s.getAll()); K.forEach((k, i) => Pk.da.set(k, V[i]));
+    const K = await pkOp('readonly', s => s.getAllKeys()), V = await pkOp('readonly', s => s.getAll()); K.forEach((k, i) => { if (k === 'strassen') Fe.blob = V[i].b; else Pk.da.set(k, V[i]); });
   } catch {}
 })();
 const auspacken = async b => new Uint8Array(await new Response(b.stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
@@ -51,9 +51,9 @@ function mische(T) {
 }
 /* Alle Kartenanfragen laufen hier durch */
 if (!PFRAME) {
-  const netz = self.fetch.bind(self), M = /^https:\/\/tiles\.openfreemap\.org\/planet\/[^/]+\/(\d+)\/(\d+)\/(\d+)\.pbf(#r)?$/;
+  const netz = self.fetch.bind(self), M = /^https:\/\/tiles\.openfreemap\.org\/planet\/[^/]+\/(\d+)\/(\d+)\/(\d+)\.pbf(#[rv])?$/;
   self.fetch = async (u, o) => {
-    const m = typeof u === 'string' && u.match(M); if (!m) return netz(u, o); const url = u.split('#')[0];
+    const m = typeof u === 'string' && u.match(M); if (!m) return netz(u, o); const url = u.split('#')[0]; if (m[4] === '#v') return netz(url, o); // volle Kachel, zum Beispiel für Rennstrecken
     let b = null; try { b = await paketKachel(+m[1], +m[2], +m[3]); } catch {} if (!b) return netz(url, o);
     if (m[1] === '14' && !m[4] && navigator.onLine && map.getZoom() >= 16) try { const r = await netz(url, {signal: AbortSignal.timeout(2500)}); if (r.ok) return new Response(await r.arrayBuffer()); } catch {}
     return new Response(b);
@@ -89,14 +89,14 @@ async function pkLaden(k, auto = false) {
       try { await pkOp('readwrite', s => s.put({v, b}, n)); } catch { bad = 'Der Speicher auf dem Handy ist voll.'; l.by -= war; return; }
       Pk.da.set(n, {v, b: (await pkOp('readonly', s => s.get(n))).b}); for (const g of [...Pk.gr.keys()]) if (g.startsWith(n + ':')) Pk.gr.delete(g); break;
     } catch (e) { l.by -= war; if (l.ab.signal.aborted) return; if (ver > 3) { bad ||= 'Die Verbindung ist abgebrochen. Beim nächsten Mal geht es dort weiter.'; return; } await new Promise(r => setTimeout(r, 1500 * 2 ** ver)); } } };
-  await Promise.all([einer(), einer(), einer()]);
+  strassenHolen().catch(() => {}); await Promise.all([einer(), einer(), einer()]);
   Pk.laeuft = null; if (NATIV) NATIV.wach(!!N); else if (!N && !R) schloss?.release?.(); if (!bad && !l.ab.signal.aborted) { S.paket = ''; if (k === 'nah') S.pkAus = 1; save(); }
   toast(bad || (l.ab.signal.aborted ? 'Angehalten. Das Geladene bleibt gespeichert.' : 'Fertig. Karte, Suche und Navigation gehen dort jetzt ohne Internet.')); pkZeig(); recolor();
 }
 /* Deutschland gehört zum Standard: Im WLAN lädt es von allein. iPhones verraten nicht, ob WLAN an ist, dort fragt die App einmal am Tag. */
 const pkNetz = () => { const c = navigator.connection; return !c?.type || ['unknown', 'other', 'mixed'].includes(c.type) ? '' : c.saveData || !['wifi', 'ethernet'].includes(c.type) ? 'mobil' : 'wlan'; };
 async function pkStart() {
-  await Pk.bereit; if (PREVIEW || PFRAME || !Pk.db || !self.DecompressionStream || S.pkAus || R || N || Pk.laeuft || !navigator.onLine || document.hidden) return; const netz = pkNetz(); if (netz === 'mobil') return;
+  await Pk.bereit; if (PREVIEW || PFRAME || !Pk.db || !self.DecompressionStream || S.pkAus || R || N || Pk.laeuft || !navigator.onLine || document.hidden) return; const netz = pkNetz(); if (netz === 'mobil') return; if (Pk.da.size) strassenHolen().catch(() => {});
   try { await pkStand(); } catch { return; } const k = S.paket || 'alles', fehlt = pkWahl(k === 'nah').filter(([n]) => !Pk.da.has(n)); if (!fehlt.length || R || N || Pk.laeuft) return;
   if (netz === 'wlan') { toast('Du bist im WLAN: Die Deutschland-Karte wird geladen.', 'Ansehen', () => layers('geb')); return pkLaden(k, true); }
   if (Date.now() - (S.pkFrag || 0) < 20 * 36e5 || sheet.open || view !== 'karte') return; S.pkFrag = Date.now(); save();
@@ -106,4 +106,4 @@ if (!PFRAME) {
   navigator.connection?.addEventListener?.('change', () => { if (pkNetz() === 'mobil' && Pk.laeuft?.auto) Pk.laeuft.ab.abort(); else if (pkNetz() === 'wlan') setTimeout(pkStart, 2000); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden && Pk.stand && pkNetz() === 'wlan') setTimeout(pkStart, 2000); });
 }
-Object.assign(CREWDO, {pkladen: d => pkLaden(d.k), pkja: d => { layers('geb'); pkLaden(d.k); }, pknie: () => { S.pkAus = 1; save(); sheet.close(); toast('Okay. Du findest es im Ebenen-Knopf unter „Offline“.'); }, pkstop: () => { S.pkAus = 1; save(); Pk.laeuft?.ab.abort(); }, pkweg: async (d, b) => { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Wirklich löschen?'; return; } await pkOp('readwrite', s => s.clear()); Pk.da.clear(); Pk.gr.clear(); S.paket = ''; S.pkAus = 1; save(); pkZeig(); recolor(); toast('Deutschland-Karte gelöscht.'); }});
+Object.assign(CREWDO, {pkladen: d => pkLaden(d.k), pkja: d => { layers('geb'); pkLaden(d.k); }, pknie: () => { S.pkAus = 1; save(); sheet.close(); toast('Okay. Du findest es im Ebenen-Knopf unter „Offline“.'); }, pkstop: () => { S.pkAus = 1; save(); Pk.laeuft?.ab.abort(); }, pkweg: async (d, b) => { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Wirklich löschen?'; return; } await pkOp('readwrite', s => s.clear()); Pk.da.clear(); Fe.blob = Fe.netz = null; Pk.gr.clear(); S.paket = ''; S.pkAus = 1; save(); pkZeig(); recolor(); toast('Deutschland-Karte gelöscht.'); }});

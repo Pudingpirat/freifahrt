@@ -97,3 +97,6 @@ body:has(#navi:not([hidden])) #pos{display:none}
 .punkt{flex:none;width:30px;height:30px;border-radius:50%;background:#7a2fd0;color:#fff;display:grid;place-items:center;font-style:normal;font-weight:800}
 .wahlreihe{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:0 -20px 10px;padding:2px 20px}.wahlreihe button{flex:none;min-height:40px;padding:0 14px;border-radius:20px}
 .wahlreihe button[aria-pressed=true]{background:var(--fog);color:#fff}
+.ampel{flex:none;width:14px;height:14px;border-radius:50%;background:#2f9e5b}.ampel.a1{background:#e6a100}.ampel.a2{background:#e0341c}
+.treff-m{background:#0f3f45}
+.kasten button.rek:not(.go,.txt){background:none}.kasten>div>.rek:first-child{border-top:0}

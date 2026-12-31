@@ -1,4 +1,4 @@
-Freifahrt v18
+Freifahrt v19
 
 Damit GPS am Handy funktioniert, muss die App über eine https-Adresse laufen.
 Ein Doppelklick auf index.html reicht dafür nicht.
@@ -37,4 +37,10 @@ Das verschlüsselte Militärsignal selbst können nur Militärempfänger lesen.
 In der Web-App muss der Bildschirm beim Aufzeichnen an bleiben. Die Android-App (APK) läuft im Hintergrund weiter.
 
 Freunde und Crew (ab v9)
-Der Reiter „Crew“ nutzt einen Supabase-Server. Ohne Konto wird nichts gesendet. Einrichtung: datenbank-v1.sql im SQL Editor ausführen und „Confirm email“ ausschalten.
+Der Reiter „Crew“ nutzt einen Supabase-Server. Ohne Konto wird nichts gesendet. Einrichtung: datenbank-v5-alles.sql im SQL Editor ausführen und „Confirm email“ ausschalten.
+
+Neu in v19
+Routen durch ganz Deutschland, kurvige Strecken, Rundtouren und Zwischenstopps: Das Straßennetz (6 MB) lädt die App einmal und rechnet dann ohne Internet.
+Treffpunkte, Monatswettbewerb und die automatische Sicherung brauchen die Datenbank ab v5. Ohne sie läuft alles andere weiter.
+Die Sicherung wird auf dem Handy mit dem Sicherungs-Passwort verschlüsselt. Ist es vergessen, lässt sie sich nicht mehr öffnen.
+Rundenzeiten für Auto und Motorrad gibt es nur auf Rennstrecken (OpenStreetMap: highway=raceway).
