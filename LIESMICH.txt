@@ -1,4 +1,4 @@
-Freifahrt v20
+Freifahrt v21
 
 Damit GPS am Handy funktioniert, muss die App über eine https-Adresse laufen.
 Ein Doppelklick auf index.html reicht dafür nicht.
@@ -50,3 +50,8 @@ Mit der Datenbank ab v6 klingelt das Handy auch bei geschlossener App: Crew > An
 iPhone: nur in der App vom Home-Bildschirm, ab iOS 16.4, als Mitteilung. Android: neue APK ab v20 mit Anrufbildschirm und Klingelton.
 Die Datenbank weckt das Handy über Apple oder Google mit einer leeren Mitteilung. Wer anruft, steht nicht darin.
 Der Server merkt sich 60 Tage lang, wer wen wann angerufen hat und wie lange. Gespräche werden nicht gespeichert.
+
+Neu in v21: QR-Codes
+Crew > Freunde oder Crews: „QR-Code“ zeigt deinen Code, „QR-Code scannen“ öffnet die Kamera. Den Link kannst du auch teilen.
+Die Bilder der Kamera bleiben auf dem Handy. Android: Zum Scannen brauchst du die APK ab v21.
+Fremde Programme: jsQR 1.4.0 (Apache-2.0), qrcode-generator 2.0.4 (MIT).
