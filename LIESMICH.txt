@@ -1,4 +1,4 @@
-Freifahrt v21
+Freifahrt v22
 
 Damit GPS am Handy funktioniert, muss die App über eine https-Adresse laufen.
 Ein Doppelklick auf index.html reicht dafür nicht.
@@ -55,3 +55,9 @@ Neu in v21: QR-Codes
 Crew > Freunde oder Crews: „QR-Code“ zeigt deinen Code, „QR-Code scannen“ öffnet die Kamera. Den Link kannst du auch teilen.
 Die Bilder der Kamera bleiben auf dem Handy. Android: Zum Scannen brauchst du die APK ab v21.
 Fremde Programme: jsQR 1.4.0 (Apache-2.0), qrcode-generator 2.0.4 (MIT).
+
+Neu in v22: Sport-Karte und Höhen
+Bei Rad, Wandern und Laufen hebt die Karte Wege hervor und zeigt Relief und Höhenlinien. Schalter: Ebenen-Knopf > Anzeigen.
+Geplante Routen zeigen Anstieg, Abstieg und ein Höhenprofil. Die Zeit rechnet die Höhenmeter mit ein.
+Ohne Netz: Ebenen-Knopf > Offline > Gebiet mit Höhen. Das Deutschland-Paket enthält keine Höhen.
+Höhendaten: Mapterhorn, mapterhorn.com/attribution. Offizielle Wanderrouten stehen nicht in den Kartendaten.

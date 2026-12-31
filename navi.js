@@ -12,28 +12,28 @@ function tempoVon(p, art) {
   return p.foot === 'no' ? 0 : ({path: 5, track: 5, service: 5, minor: 4.9, tertiary: 4.3, secondary: 3.8, primary: 3.4}[c] || 0) / 3.6;
 }
 class Netz {
-  constructor(meter) { this.m = meter; this.ids = new Map(); this.x = []; this.y = []; this.adj = []; this.grad = []; this.eltern = []; this.kA = []; this.kB = []; this.kV = []; this.kO = []; this.kC = []; }
+  constructor(meter) { this.m = meter; this.ids = new Map(); this.x = []; this.y = []; this.adj = []; this.grad = []; this.eltern = []; this.kA = []; this.kB = []; this.kV = []; this.kO = []; this.kC = []; this.kU = []; }
   finde(i) { while (this.eltern[i] !== i) i = this.eltern[i] = this.eltern[this.eltern[i]]; return i; }
   knoten(X, Y, rand) {
     const key = (a, b) => a * 67108864 + b; let i = this.ids.get(key(X, Y)); if (i !== undefined) return i;
     if (rand) for (let d = -4; d <= 4; d++) { i = this.ids.get(X % 4096 === 0 ? key(X, Y + d) : key(X + d, Y)); if (i !== undefined) return i; }
     i = this.x.length; this.ids.set(key(X, Y), i); this.x.push(X); this.y.push(Y); this.adj.push([]); this.grad.push(0); this.eltern.push(i); return i;
   }
-  kante(a, b, v, o, c = 5) {
+  kante(a, b, v, o, c = 5, u = 0) {
     if (a === b) return; const l = Math.hypot(this.x[a] - this.x[b], this.y[a] - this.y[b]) * this.m;
     if (o !== -1) this.adj[a].push(b, l / v); if (o !== 1) this.adj[b].push(a, l / v);
-    this.grad[a]++; this.grad[b]++; this.eltern[this.finde(a)] = this.finde(b); this.kA.push(a); this.kB.push(b); this.kV.push(v); this.kO.push(o); this.kC.push(c);
+    this.grad[a]++; this.grad[b]++; this.eltern[this.finde(a)] = this.finde(b); this.kA.push(a); this.kB.push(b); this.kV.push(v); this.kO.push(o); this.kC.push(c); this.kU.push(u);
   }
   kachel(fs, tx, ty, art, fein) {
     const seg = [], ox = tx * 4096, oy = ty * 4096; let li = 0;
     for (const f of fs) {
       if (f.geomType !== 2) continue; const p = f.props, v = tempoVon(p, art); if (!v || (!fein && !['motorway', 'trunk', 'primary', 'secondary', 'tertiary'].includes(p.class))) continue;
-      const lvl = p.brunnel === 'bridge' ? p.layer || 1 : p.brunnel === 'tunnel' ? p.layer || -1 : 0, o = art === 'fuss' ? 0 : +p.oneway || 0, kc = (KLASSE[p.class] ?? 6) | (p.ramp ? 8 : 0);
+      const lvl = p.brunnel === 'bridge' ? p.layer || 1 : p.brunnel === 'tunnel' ? p.layer || -1 : 0, o = art === 'fuss' ? 0 : +p.oneway || 0, kc = (KLASSE[p.class] ?? 6) | (p.ramp ? 8 : 0), u = +(p.brunnel === 'bridge' || p.brunnel === 'tunnel');
       for (const g of f.geom) { li++; for (let i = 1; i < g.length; i++) {
         let {x: ax, y: ay} = g[i - 1], {x: bx, y: by} = g[i], t0 = 0, t1 = 1; const dx = bx - ax, dy = by - ay; let ok = true;
         for (const [q, r] of [[-dx, ax], [dx, 4096 - ax], [-dy, ay], [dy, 4096 - ay]]) { if (q === 0) { if (r < 0) ok = false; } else { const t = r / q; if (q < 0) { if (t > t0) t0 = t; } else if (t < t1) t1 = t; } }
         if (!ok || t0 >= t1) continue;
-        seg.push({ax: Math.round(ax + t0 * dx), ay: Math.round(ay + t0 * dy), bx: Math.round(ax + t1 * dx), by: Math.round(ay + t1 * dy), li, lvl, v, o, kc, s: null});
+        seg.push({ax: Math.round(ax + t0 * dx), ay: Math.round(ay + t0 * dy), bx: Math.round(ax + t1 * dx), by: Math.round(ay + t1 * dy), li, lvl, v, o, kc, u, s: null});
       } }
     }
     /* Kreuzungen ohne gemeinsamen Punkt finden und Strecken dort teilen */
@@ -49,7 +49,7 @@ class Netz {
       const X = Math.round(s.ax + t * rx), Y = Math.round(s.ay + t * ry); (s.s ??= []).push([t, X, Y]); (u.s ??= []).push([w, X, Y]);
     }
     const rand = (x, y) => x === 0 || y === 0 || x === 4096 || y === 4096, kn = (x, y) => this.knoten(ox + x, oy + y, rand(x, y));
-    for (const s of seg) { let a = kn(s.ax, s.ay); if (s.s) for (const [, X, Y] of s.s.sort((p, q) => p[0] - q[0])) { const b = kn(X, Y); this.kante(a, b, s.v, s.o, s.kc); a = b; } this.kante(a, kn(s.bx, s.by), s.v, s.o, s.kc); }
+    for (const s of seg) { let a = kn(s.ax, s.ay); if (s.s) for (const [, X, Y] of s.s.sort((p, q) => p[0] - q[0])) { const b = kn(X, Y); this.kante(a, b, s.v, s.o, s.kc, s.u); a = b; } this.kante(a, kn(s.bx, s.by), s.v, s.o, s.kc, s.u); }
   }
   /* nächster Punkt auf einer Straße des größten zusammenhängenden Netzes */
   andocken(X, Y, gross) {
@@ -93,7 +93,9 @@ async function plane(von, nach, art, url, melde = () => {}, kurvig = false) {
   const gr = new Map(); let gross = 0, gn = 0; for (let i = 0; i < N.x.length; i++) { const r = N.finde(i), c = (gr.get(r) || 0) + 1; gr.set(r, c); if (c > gn) { gn = c; gross = r; } }
   const S = N.andocken(zuX(von[1]), zuY(von[0]), gross), T = N.andocken(zuX(nach[1]), zuY(nach[0]), gross), e = N.suche(S, T, art === 'motor' ? 110 / 3.6 : art === 'rad' ? 5.1 : 1.4, art === 'motor');
   if (!e || S.d > 1500 || T.d > 1500) throw Error('Keine Route gefunden.' + (fehlt ? ' Es fehlen Kartendaten, speichere die Gegend als Offline-Gebiet.' : ''));
-  return routeFertig([[S.X, S.Y, 0], ...e.weg.map(i => [N.x[i], N.y[i], N.grad[i]]), [T.X, T.Y, 0]], e.zeit, art, nach, url, fehlt);
+  /* Letzte Zahl: Das Stück bis hierher ist Brücke oder Tunnel (für das Höhenprofil) */
+  const U = new Set(), W = e.weg, paar = (a, b) => Math.min(a, b) * 67108864 + Math.max(a, b); N.kU.forEach((u, i) => u && U.add(paar(N.kA[i], N.kB[i]))); const uk = i => i ? +U.has(paar(W[i - 1], W[i])) : N.kU[S.i];
+  return routeFertig([[S.X, S.Y, 0], ...W.map((i, k) => [N.x[i], N.y[i], N.grad[i], undefined, 0, uk(k)]), [T.X, T.Y, 0, undefined, 0, N.kU[T.i]]], e.zeit, art, nach, url, fehlt);
 }
 /* Aus Punkten [X, Y, Zahl der Straßen, Klasse danach, Gabelung] die fertige Route mit Ansagen machen */
 async function routeFertig(P, zeit, art, nach, url, fehlt) {
@@ -101,6 +103,7 @@ async function routeFertig(P, zeit, art, nach, url, fehlt) {
   const pts = P.map(p => zuLL(p[0], p[1])), cum = [0]; for (let i = 1; i < P.length; i++) cum.push(cum[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]) * mpu(P[i][1]));
   const ges = cum.at(-1), punkt = d => { d = Math.max(0, Math.min(ges, d)); let i = 1, o = cum.length - 1; while (i < o) { const h = i + o >> 1; cum[h] < d ? i = h + 1 : o = h; } const t = cum[i] > cum[i - 1] ? (d - cum[i - 1]) / (cum[i] - cum[i - 1]) : 0; return [P[i - 1][0] + t * (P[i][0] - P[i - 1][0]), P[i - 1][1] + t * (P[i][1] - P[i - 1][1])]; };
   const strasse = async (d, ab) => { const [X, Y] = punkt(d); try { const t = await kachel(X / 4096 | 0, Y / 4096 | 0, url); const x = X % 4096, y = Y % 4096; let b = '', bd = 100; for (const f of t.get('transportation_name') || []) { const n = ab ? f.props.ref : f.props.name ? titel(f.props) : f.props.ref; if (!n || (ab && !['motorway', 'trunk'].includes(f.props.class))) continue; for (const g of f.geom) for (let i = 1; i < g.length; i++) { const ax = g[i - 1].x, ay = g[i - 1].y, dx = g[i].x - ax, dy = g[i].y - ay, q = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1))), D = (ax + q * dx - x) ** 2 + (ay + q * dy - y) ** 2; if (D < bd) { bd = D; b = n; } } } return b; } catch { return ''; } };
+  const bau = []; P.forEach((p, i) => { if (!i || !p[5]) return; const l = bau.at(-1); if (l && l[1] === cum[i - 1]) l[1] = cum[i]; else bau.push([cum[i - 1], cum[i]]); });
   const schritte = [], weit = art === 'motor' ? 22 : 12;
   for (let i = 1; i < P.length - 1; i++) {
     if (P[i][2] < 3) continue; const v0 = P[i - 1][3], n0 = P[i][3], fern = v0 !== undefined && art === 'motor', haupt = c => c < 2, rampe = c => (c & 8) > 0; const a = punkt(cum[i] - weit), b = punkt(cum[i] + weit); let w = (Math.atan2(b[1] - P[i][1], b[0] - P[i][0]) - Math.atan2(P[i][1] - a[1], P[i][0] - a[0])) * 180 / Math.PI; w = (w + 540) % 360 - 180;
@@ -115,5 +118,5 @@ async function routeFertig(P, zeit, art, nach, url, fehlt) {
   const namen = async (von, bis) => { const O = schritte.slice(von, bis).filter(s => !s.text); for (let i = 0; i < O.length; i += 6) await Promise.all(O.slice(i, i + 6).map(text)); };
   schritte.push({d: ges, w: 0, text: 'Ziel erreicht', ziel: true});
   await namen(0, Pk.da.size > 5 ? 400 : 15);
-  return {pts, cum, namen, laenge: ges, zeit: zeit * (art === 'motor' ? 1.2 : 1), schritte, via: [], start: await strasse(Math.min(30, ges / 2)), art, nach, fehlt};
+  return {pts, cum, bau, namen, laenge: ges, zeit: zeit * (art === 'motor' ? 1.2 : 1), schritte, via: [], start: await strasse(Math.min(30, ges / 2)), art, nach, fehlt};
 }

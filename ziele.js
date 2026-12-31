@@ -31,7 +31,7 @@ const schnell = new WeakMap(), zeitAuf = (a, m) => { let o = schnell.get(a.c); i
 const lauf = (m, n) => ({g: 'Laufen', n, k: 'lauf', v: a => zeitAuf(a, m), zeit: true}), weit = (g, k) => ({g, n: 'Weiteste Strecke', k, v: a => a.c.dist});
 const REK = [lauf(1000, '1 km'), lauf(5000, '5 km'), lauf(10000, '10 km'), lauf(21097.5, 'Halbmarathon'), weit('Laufen', 'lauf'),
   {g: 'Rad', n: '20 km', k: 'rad', v: a => zeitAuf(a, 20000), zeit: true}, weit('Rad', 'rad'), {g: 'Rad', n: 'Meiste Höhenmeter', k: 'rad', v: a => a.c.gain, hm: true},
-  weit('Gehen', 'gehen'), weit('Auto', 'auto'), weit('Motorrad', 'motorrad'), {g: 'Entdecken', n: 'Neue Felder auf einer Fahrt', v: a => a.fresh, zahl: true}];
+  weit('Wandern', 'gehen'), weit('Auto', 'auto'), weit('Motorrad', 'motorrad'), {g: 'Entdecken', n: 'Neue Felder auf einer Fahrt', v: a => a.fresh, zahl: true}];
 const rform = (r, w) => r.zeit ? hms(w) : r.hm ? nf(w) + ' m' : r.zahl ? nf(w) : km(w);
 /* Jede Verbesserung der Reihe nach, älteste zuerst. Verglichen wird, was man auch lesen kann (Sekunden, 100 m). */
 function verlauf(r) { const o = [], rund = w => r.zeit ? Math.round(w / 1000) : r.hm || r.zahl ? Math.round(w) : Math.round(w / 100); for (const a of [...acts].reverse()) { if (r.k && a.kind !== r.k) continue; const w = r.v(a); if (!isFinite(w) || rund(w) <= 0) continue; const b = o.at(-1); if (!b || (r.zeit ? rund(w) < rund(b.w) : rund(w) > rund(b.w))) o.push({w, a}); } return o; }

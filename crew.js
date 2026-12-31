@@ -122,7 +122,7 @@ function freund(id) { const l = liveVon(id), f = C.freunde.some(f => f.ok && fre
 function fremd(f) {
   const P = gute(f.spur), teile = []; P.forEach((p, i) => { if (!i || p[4]) teile.push([]); teile.at(-1).push([p[0], p[1]]); });
   open(`${head(esc(f.titel))}<p class="mute">${f.wer === C.sitz.id ? 'Du' : name(f.wer)}, ${KINDS[f.art]}, ${day(f.tag + 'T12:00')}</p><div id="dmap"></div><div class="nums"><div><b>${km(+f.meter)}</b><span>Strecke</span></div><div><b>${hms(f.sekunden * 1000)}</b><span>in Bewegung</span></div><div><b>${tempo(f.art, +f.meter, f.sekunden * 1000)}</b><span>${foot(f.art) ? 'Pace' : 'Schnitt'}</span></div><div><b>${nf(+f.anstieg)} m</b><span>Anstieg</span></div></div>`);
-  dmap = L.map('dmap'); dmap.fitBounds(teile.flat(), {padding: [20, 20], maxZoom: 17, animate: false}); tiles(dmap); L.polyline(teile, {color: look().route, weight: 4}).addTo(dmap);
+  dmap = L.map('dmap'); dmap.fitBounds(teile.flat(), {padding: [20, 20], maxZoom: 17, animate: false}); tiles(dmap, f.art); L.polyline(teile, {color: look().route, weight: 4}).addTo(dmap);
 }
 /* Zweimal tippen zum Bestätigen */
 const sicher = (b, t) => { if (b.dataset.sure) return true; b.dataset.sure = 1; b.textContent = t; return false; };

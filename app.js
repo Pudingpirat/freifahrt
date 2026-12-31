@@ -1,5 +1,5 @@
 'use strict';
-/* Freifahrt v21. Alle Daten bleiben auf dem Gerät (IndexedDB), außer was du in crew.js selbst teilst.
+/* Freifahrt v22. Alle Daten bleiben auf dem Gerät (IndexedDB), außer was du in crew.js selbst teilst.
    Punkt = [lat, lon, höhe|null, zeit in ms, 1 = Lücke davor] */
 const PREVIEW = self !== top || new URLSearchParams(location.search).has('demo');
 const NATIV = self.FreifahrtNativ; // nur in der Android-App vorhanden
@@ -7,7 +7,7 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt()};`);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const nf = (n, d = 0) => n.toLocaleString('de-DE', {minimumFractionDigits: d, maximumFractionDigits: d});
-const KINDS = {auto: 'Auto', motorrad: 'Motorrad', rad: 'Rad', lauf: 'Laufen', gehen: 'Gehen'};
+const KINDS = {auto: 'Auto', motorrad: 'Motorrad', rad: 'Rad', lauf: 'Laufen', gehen: 'Wandern'};
 const motor = k => k === 'auto' || k === 'motorrad';
 const foot = k => k === 'lauf' || k === 'gehen';
 const hms = ms => { const s = Math.max(0, Math.round(ms / 1000)), h = s / 3600 | 0, m = s % 3600 / 60 | 0, r = String(s % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${r}` : `${m}:${r}`; };
@@ -135,7 +135,7 @@ async function quelle() {
   try { const r = await fetch('https://tiles.openfreemap.org/planet', Pk.da.size ? {signal: AbortSignal.timeout(6000)} : {}); if (!r.ok) throw Error('Dienst antwortet nicht'); return vurl = (await r.json()).tiles[0]; }
   catch (e) { if (Pk.da.size) return 'https://tiles.openfreemap.org/planet/paket/{z}/{x}/{y}.pbf'; throw e; }
 }
-const own = async () => eigeneKarte(await quelle(), S.stil, dark(), S.orte, FRAMED ? {minZoom: 11} : {});
+const own = async k => eigeneKarte(await quelle(), S.stil, dark(), S.orte, FRAMED ? {minZoom: 11} : {}, sportVon(k));
 const look = () => (STILE[S.stil] || STILE.auto).app;
 function dress() {
   const s = STILE[S.stil] || STILE.auto, a = s.app, r = document.documentElement.style, set = (k, v) => v ? r.setProperty(k, v) : r.removeProperty(k);
@@ -146,16 +146,17 @@ const thumb = k => { const f = farbenVon(k, dark()), r = (STILE[k] || STILE.auto
 const recolor = () => { if (S.base === 'eigen') { tiles(map); if (dmap) tiles(dmap); } };
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', recolor);
 new MutationObserver(recolor).observe(document.documentElement, {attributes: true, attributeFilter: ['data-theme']});
-async function tiles(m) {
-  const n = m._n = (m._n || 0) + 1; let l, tok;
+/* k = Aktivität einer Fahrt in der Detailkarte, die große Karte folgt S.kind */
+async function tiles(m, k) {
+  if (k) m._kind = k; const kind = m._kind || S.kind, n = m._n = (m._n || 0) + 1; m._sport = sportVon(kind); m._hw = JSON.stringify(hoeheVon(kind)); let l, tok, eigen = false;
   if (google(S.base) && gkey) try {
     tok = await session(S.base); if (m._n !== n || !m._mapPane) return;
     l = L.tileLayer(`https://tile.googleapis.com/v1/2dtiles/{z}/{x}/{y}?session=${encodeURIComponent(tok)}&key=${encodeURIComponent(gkey)}`, {maxZoom: 22, attribution: 'Google Maps', errorTileUrl: NONE});
   } catch (e) { toast('Google Maps lädt nicht: ' + e.message); }
-  if (!l && S.base === 'eigen') try { l = await own(); } catch { toast('Die eigene Karte lädt gerade nicht. Ich zeige OpenStreetMap.'); l = osm(); }
+  if (!l && S.base === 'eigen') try { l = await own(kind); eigen = true; } catch { toast('Die eigene Karte lädt gerade nicht. Ich zeige OpenStreetMap.'); l = osm(); }
   if (m._n !== n || !m._mapPane) return;
   m._base?.remove(); if (m._cop) { m.off('moveend', m._cop); m._cop = null; }
-  m._base = (l || (S.base === 'osm' || S.base === 'eigen' ? osm() : sat())).addTo(m);
+  m._base = (l || (S.base === 'osm' || S.base === 'eigen' ? osm() : sat())).addTo(m); hoeheLage(m, kind, eigen);
   if (tok) { let old = '', t; m._cop = () => { clearTimeout(t); t = setTimeout(async () => { try {
     const b = m.getBounds(), d = await (await fetch(`https://tile.googleapis.com/tile/v1/viewport?session=${encodeURIComponent(tok)}&key=${encodeURIComponent(gkey)}&zoom=${m.getZoom()}&north=${b.getNorth()}&south=${b.getSouth()}&east=${b.getEast()}&west=${b.getWest()}`)).json();
     if (d.copyright && m._n === n) { m.attributionControl.removeAttribution(old); m.attributionControl.addAttribution(old = esc(d.copyright)); }
@@ -166,7 +167,7 @@ function layers(zu) {
   if (zu) reiter = zu; const auf = $('#quellen')?.open || google(S.base) ? ' open' : '';
   open(`${head('Karte')}<div class="seg" role="group">${[['stil', 'Aussehen'], ['zeig', 'Anzeigen'], ['geb', 'Offline']].map(([k, n]) => `<button data-do="reiter" data-k="${k}" aria-pressed="${reiter === k}">${n}</button>`).join('')}</div>` + (reiter === 'stil' ? `<div class="stile">${Object.entries(STILE).map(([k, s]) => `<button data-do="stil" data-k="${k}" aria-pressed="${S.base === 'eigen' && S.stil === k}">${thumb(k)}<span>${s.name}</span><small>${s.info || 'Tag und Nacht automatisch'}</small></button>`).join('')}</div>
   <details id="quellen"${auf}><summary>Andere Karten und Satellit</summary><div class="pick">${Object.entries(BASES).map(([k, n]) => `<button data-do="base" data-k="${k}" aria-pressed="${S.base === k}">${n}</button>`).join('')}</div><p class="mute">Der eingebaute Satellit zeigt etwa 10 m pro Bildpunkt. Ganz nah wechselt die App zur Straßenkarte.</p><h3>Google Maps freischalten</h3>${FRAMED ? '<p>Das geht nur in der installierten App, nicht in dieser Vorschau.</p>' : `<p class="mute">Google verlangt dafür einen eigenen Schlüssel mit aktivierter „Map Tiles API“. Er bleibt auf diesem Gerät und kommt nicht in die Sicherung.</p><form id="keyf" style="display:grid;gap:12px"><label>Google-Schlüssel<input id="gkey" type="password" autocomplete="off" placeholder="${gkey ? 'Gespeichert, zum Ändern neu eingeben' : 'AIza…'}"></label><div class="row"><button class="go">Speichern</button>${gkey ? '<button type="button" class="txt" data-do="nokey">Schlüssel entfernen</button>' : ''}</div></form>`}<div class="row">${link(G + '@?api=1&map_action=map&basemap=satellite&zoom=' + map.getZoom() + '&center=' + ll([map.getCenter().lat, map.getCenter().lng]), 'Ausschnitt im Google-Satelliten öffnen')}</div></details>`
-  : reiter === 'zeig' ? `<h2>Nebel</h2><div class="seg">${[[0, 'Aus'], [.45, 'Leicht'], [1, 'Dicht']].map(([v, n]) => `<button data-do="mist" data-k="${v}" aria-pressed="${S.mist === v}">${n}</button>`).join('')}</div><p class="mute">Dicht: Du siehst nur, was du schon aufgedeckt hast. Leicht: Die Karte schimmert durch.</p><h2>Symbole</h2><div class="kats">${Object.keys(KAT).map(k => `<button data-do="kat" data-k="${k}" aria-pressed="${S.orte.includes(k)}">${symbol(k)}${KAT[k].name}</button>`).join('')}</div>` : `${FRAMED ? '<p>In der installierten App speicherst du hier Karte, Suche und Navigation für unterwegs ohne Netz. In der Vorschau geht das nicht.</p>' : `<h2>Ganz Deutschland</h2><div id="pk" style="display:grid;gap:12px"></div><h2>Anderes Gebiet, zum Beispiel im Urlaub</h2>` + (laedt ? '<p id="gt">Lade …</p><div class="bar"><i id="gb" style="width:0"></i></div><div><button data-do="gstop">Abbrechen</button></div>' : `<p>Umkreis um ${me ? 'deinen Standort' : 'die Kartenmitte'} speichern:</p><div class="row">${[5, 10, 20].map(k => `<button data-do="gebiet" data-k="${k}">${k} km</button>`).join('')}</div>${S.gebiete.map(x => `<p class="mute">${x.rk} km um ${grid(x.la, x.lo).slice(0, 6)}, ${day(x.t)}, ${nf(x.by / 1e6)} MB${x.ganz ? '' : ', unvollständig'}</p>`).join('')}${S.gebiete.length ? '<div><button class="txt" data-do="gweg" style="padding-left:0">Alle Gebiete löschen</button></div>' : ''}`)}`));
+  : reiter === 'zeig' ? `<h2>Nebel</h2><div class="seg">${[[0, 'Aus'], [.45, 'Leicht'], [1, 'Dicht']].map(([v, n]) => `<button data-do="mist" data-k="${v}" aria-pressed="${S.mist === v}">${n}</button>`).join('')}</div><p class="mute">Dicht: Du siehst nur, was du schon aufgedeckt hast. Leicht: Die Karte schimmert durch.</p>${hoeheText()}<h2>Symbole</h2><div class="kats">${Object.keys(KAT).map(k => `<button data-do="kat" data-k="${k}" aria-pressed="${S.orte.includes(k)}">${symbol(k)}${KAT[k].name}</button>`).join('')}</div>` : `${FRAMED ? '<p>In der installierten App speicherst du hier Karte, Suche und Navigation für unterwegs ohne Netz. In der Vorschau geht das nicht.</p>' : `<h2>Ganz Deutschland</h2><div id="pk" style="display:grid;gap:12px"></div><h2>Gebiet mit Höhen, auch im Ausland</h2>` + (laedt ? '<p id="gt">Lade …</p><div class="bar"><i id="gb" style="width:0"></i></div><div><button data-do="gstop">Abbrechen</button></div>' : `<p>Umkreis um ${me ? 'deinen Standort' : 'die Kartenmitte'} speichern:</p><div class="row">${[5, 10, 20].map(k => `<button data-do="gebiet" data-k="${k}">${k} km</button>`).join('')}</div>${S.gebiete.map(x => `<p class="mute">${x.rk} km um ${grid(x.la, x.lo).slice(0, 6)}, ${day(x.t)}, ${nf(x.by / 1e6)} MB${x.ganz ? '' : ', unvollständig'}</p>`).join('')}${S.gebiete.length ? '<div><button class="txt" data-do="gweg" style="padding-left:0">Alle Gebiete löschen</button></div>' : ''}`)}`));
   if (reiter === 'geb' && !FRAMED) pkOeffnen();
 }
 /* Strecken als fertige Pfade in Weltkoordinaten (Zoom 0), je Zoomstufe vereinfacht und gemerkt */
@@ -325,9 +326,10 @@ function place(la, lo, acc, ort) {
   spot = [la, lo]; folgt = null; ziel = ort?.name || ''; const dazu = sammel || N && !N.wer; favOrt = ort?.fav ? S.fav.find(f => f.id === ort.fav) : {la, lo, name: ort?.name || '', art: S.fav.some(f => f.art === 'haus') || ort ? 'stern' : 'haus'}; pin.setLatLng(spot).addTo(map).bringToFront();
   open(`${head(ort ? esc(ort.name || KAT[ort.kat]?.name || 'Ort') : 'Punkt auf der Karte')}${ort?.kat ? `<div class="row">${zeichen(ort, 36)}<b>${KUECHE[ort.kueche]?.[0] || KAT[ort.kat].name}</b>${me ? `<span class="mute">${km(dist([me.la, me.lo], spot))} Luftlinie</span>` : ''}</div>` : ''}
   <div class="row">${dazu ? '<button class="go" data-do="stoppdazu">Als Zwischenstopp</button>' : ''}<button class="${dazu ? '' : 'go'}" data-do="route">Hierhin navigieren</button>${C.crews.length ? '<button data-do="treffneu">Als Treffpunkt</button>' : ''}<button data-do="fav">${ort?.fav ? 'Lieblingsort ändern' : 'Als Lieblingsort speichern'}</button></div>
+  <p id="hm"></p>
   <details><summary>Koordinaten und andere Apps</summary><div class="row">${link(G + 'dir/?api=1&destination=' + ll(spot), 'Google Maps')}${link(A + 'daddr=' + ll(spot), 'Apple Karten')}</div>
   <div><p class="mute">Militärkoordinaten (MGRS)</p><p class="big">${grid(la, lo)}</p><p class="mute">GPS: ${deg(la, lo)}${acc ? `, Genauigkeit etwa ${nf(acc)} m` : ''}</p></div>
-  <div class="row"><button data-do="copy" data-k="m">MGRS kopieren</button><button data-do="copy" data-k="g">GPS kopieren</button></div></details>`);
+  <div class="row"><button data-do="copy" data-k="m">MGRS kopieren</button><button data-do="copy" data-k="g">GPS kopieren</button></div></details>`); hoehePunkt(la, lo);
 }
 /* Lieblingsorte */
 const FAV = {haus: {name: 'Zuhause', farbe: '#c8331d', bild: 'M3 11.500L12 4l9 7.500M5.500 10v10h13V10M10 20v-6h4v6'}, arbeit: {name: 'Arbeit', farbe: '#1d5fb8', bild: 'M3 8h18v12H3zM8.500 8V4.500h7V8M3 13h18M12 12v2.500'}, stern: {name: 'Lieblingsort', farbe: '#b57a00', bild: 'M12 3l2.700 5.800 6.300.7-4.700 4.300 1.300 6.200L12 16.900 6.400 20l1.300-6.200L3 9.500l6.300-.7z'}};
@@ -369,15 +371,18 @@ const artVon = k => motor(k) ? 'motor' : k === 'rad' ? 'rad' : 'fuss';
 const weite = m => m < 950 ? Math.max(0, Math.round(m / 10) * 10) + ' m' : nf(m / 1000, 1) + ' km';
 const dauer = s => { const m = Math.max(1, Math.round(s / 60)); return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + m % 60 + ' min'; };
 async function route(k) {
-  if (typeof k === 'string') { S.kind = k; save(); } if (!me) { gpsOn(); return toast('Ich brauche zuerst deinen Standort. Tippe auf der Karte auf den Standort-Knopf.'); }
+  if (typeof k === 'string') { S.kind = k; save(); kindNeu(); } if (!me) { gpsOn(); return toast('Ich brauche zuerst deinen Standort. Tippe auf der Karte auf den Standort-Knopf.'); }
   const wer = folgt, lv = wer && liveVon(wer); if (lv) spot = zuOrt(lv); const z = [...spot], name = ziel; open(`${head('Route')}<p id="rp">Berechne auf dem Gerät …</p><div class="bar"><i id="rb" style="width:3%"></i></div>`);
-  const nr = ++routeNr, mot = motor(S.kind); try { const p = await planeAlle([me.la, me.lo], wer ? [] : stopps, z, artVon(S.kind), await quelle(), f => { const b = $('#rb'); if (b && nr === routeNr) b.style.width = f * 100 + '%'; }, mot && !!S.kurvig && !wer); if (nr !== routeNr) return; plan = p; } catch (e) { if (nr === routeNr && $('#rp')) open(`${head('Route')}<p>${esc(e.message)}</p>${viaListe()}<div class="row">${link(G + 'dir/?api=1&destination=' + ll(z), 'Google Maps')}${link(A + 'daddr=' + ll(z), 'Apple Karten')}</div>`); return; }
+  const nr = ++routeNr, mot = motor(S.kind); try { const p = await planeAlle([me.la, me.lo], wer ? [] : stopps, z, artVon(S.kind), await quelle(), f => { const b = $('#rb'); if (b && nr === routeNr) b.style.width = f * 100 + '%'; }, mot && !!S.kurvig && !wer); if (nr !== routeNr) return; plan = hoeheLaden(p, S.kind); } catch (e) { if (nr === routeNr && $('#rp')) open(`${head('Route')}<p>${esc(e.message)}</p>${viaListe()}<div class="row">${link(G + 'dir/?api=1&destination=' + ll(z), 'Google Maps')}${link(A + 'daddr=' + ll(z), 'Apple Karten')}</div>`); return; }
   if (!$('#rp')) return; plan.name = name; plan.wer = wer;
-  open(`${head(name ? esc(name) : 'Route')}<div class="seg">${[['auto', 'Auto'], ['rad', 'Rad'], ['gehen', 'Zu Fuß']].map(([k, n]) => `<button data-do="rart" data-k="${k}" aria-pressed="${artVon(S.kind) === artVon(k)}">${n}</button>`).join('')}</div>${mot && !wer && !FRAMED ? `<div class="seg" role="group" aria-label="Strecke">${[['0', 'Schnell'], ['1', 'Kurvig']].map(([k, n]) => `<button data-do="kurve" data-k="${k}" aria-pressed="${!!S.kurvig === (k === '1')}">${n}</button>`).join('')}</div>` : ''}${viaListe()}<div class="nums"><div><b>${weite(plan.laenge)}</b><span>Strecke</span></div><div><b>${dauer(plan.zeit)}</b><span>geschätzt</span></div></div><div class="row"><button class="go" data-do="los">Navigation starten</button>${wer ? '' : '<button data-do="stoppneu">Zwischenstopp</button>'}<button data-do="ton" aria-pressed="${S.ton}">Ansage: ${S.ton ? 'an' : 'aus'}</button></div>
+  open(`${head(name ? esc(name) : 'Route')}<div class="seg">${[['auto', 'Auto'], ['rad', 'Rad'], ['gehen', 'Wandern'], ['lauf', 'Laufen']].map(([k, n]) => `<button data-do="rart" data-k="${k}" aria-pressed="${mot ? k === 'auto' : S.kind === k}">${n}</button>`).join('')}</div>${mot && !wer && !FRAMED ? `<div class="seg" role="group" aria-label="Strecke">${[['0', 'Schnell'], ['1', 'Kurvig']].map(([k, n]) => `<button data-do="kurve" data-k="${k}" aria-pressed="${!!S.kurvig === (k === '1')}">${n}</button>`).join('')}</div>` : ''}${viaListe()}${mot ? '' : '<div id="dmap"></div>'}<div class="nums"><div><b>${weite(plan.laenge)}</b><span>Strecke</span></div><div><b id="rzeit">${dauer(zeitRest(plan))}</b><span>geschätzt</span></div></div>${profilFeld(plan)}<div class="row"><button class="go" data-do="los">Navigation starten</button>${wer ? '' : '<button data-do="stoppneu">Zwischenstopp</button>'}<button data-do="ton" aria-pressed="${S.ton}">Ansage: ${S.ton ? 'an' : 'aus'}</button></div>
   ${wer ? `<p><b>Das Ziel wandert mit.</b> Fährt ${esc(name)} weiter, passt sich die Route von allein an.</p>` : ''}<p class="mute">Der Planer kennt Einbahnstraßen, aber keine Abbiegeverbote, Sperrungen oder Staus. Schilder gehen immer vor.${plan.fehlt ? ' Für einen Teil der Gegend fehlen Kartendaten.' : ''}</p>
   <div>${plan.start ? `<div class="schritt"><b>Start</b><span>${esc(plan.start)}</span></div>` : ''}${plan.schritte.map(s => `<div class="schritt"><b>${weite(s.d)}</b><span>${esc(s.text)}</span></div>`).join('')}</div>`);
+  if (!mot) { routeKarte(plan); profilZeig(plan); }
   spot = z; ziel = name; folgt = wer;
 }
+/* Kleine Karte im Routen-Blatt */
+function routeKarte(p) { dmap = L.map('dmap'); const P = p.pts.map(q => [q[0], q[1]]); dmap.fitBounds(P, {padding: [20, 20], maxZoom: 17, animate: false}); tiles(dmap, S.kind); L.polyline(P, {color: '#1e7bff', weight: 5, interactive: false}).addTo(dmap); L.circleMarker(P[0], {radius: 8, color: '#fff', weight: 3, fillColor: '#1565d8', fillOpacity: 1, interactive: false}).addTo(dmap); }
 function sag(t) { if (!S.ton) return; if (NATIV) return NATIV.sag(t); try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = 'de-DE'; speechSynthesis.speak(u); } catch {} }
 function los() {
   sammel = null; stopps = []; N = {...plan, via: [...(plan.via || [])], schritte: plan.schritte, pos: 0, ix: 0, gesagt: new Set(), weg: 0, neuT: Date.now()}; follow = true; if (N.wer) klSag(N.wer, 'komme'); sheet.close(); location.hash = 'karte'; wake(); dienst();
@@ -393,19 +398,19 @@ function lotse() {
   such(N.pos - 60, N.pos + 700); if (bd > 60) N.tour ? such(N.pos, N.pos + 5000) : such(0, Infinity);
   const ab = bd > 45 + Math.min(40, me.acc); N.weg = ab ? N.weg + 1 : 0; if (!ab) N.pos = bp; stoppCheck(ab);
   if (N.weg > 4 && !suchtRoute) neu(); N.namen?.(N.ix, N.ix + 12);
-  const rest = N.laenge - N.pos; if (rest < 25 && !ab && !N.wer) { treffDa(); return stopp(N.tour ? 'Geschafft, die Rundtour ist zu Ende.' : 'Du hast dein Ziel erreicht.'); } treffEta(N.zeit * rest / N.laenge); const lz = N.wer && liveVon(N.wer); if (lz && weitWeg(lz) < 60) return stopp(`Du bist bei ${N.name}.`);
+  const rest = N.laenge - N.pos; if (rest < 25 && !ab && !N.wer) { treffDa(); return stopp(N.tour ? 'Geschafft, die Rundtour ist zu Ende.' : 'Du hast dein Ziel erreicht.'); } const rz = zeitRest(N, N.pos), hr = hoeheRest(N, N.pos); treffEta(rz); const lz = N.wer && liveVon(N.wer); if (lz && weitWeg(lz) < 60) return stopp(`Du bist bei ${N.name}.`);
   while (N.ix < N.schritte.length - 1 && N.schritte[N.ix].d < N.pos - 4) N.ix++;
   const s = N.schritte[N.ix], d = s.d - N.pos, [fern, nah] = N.art === 'motor' ? [350, 70] : [90, 25];
   if (!ab && !s.ziel && s.text) for (const [k, g] of [['n', nah], ['f', fern]]) if (d < g && !(s.stopp && k === 'n') && !N.gesagt.has(N.ix + k)) { N.gesagt.add(N.ix + 'f'); N.gesagt.add(N.ix + k); sag((k === 'f' ? 'In ' + Math.round(d / 10) * 10 + ' Metern ' : 'Jetzt ') + s.text.replace(':', ',')); break; }
   if (document.hidden) return;
   const e = $('#navi'); e.hidden = false; $('#fog').hidden = true;
-  e.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${s.ziel || s.stopp ? '<path d="M6 21V4h12l-3 4 3 4H6"/>' : `<path d="M12 21v-9"/><g transform="rotate(${Math.round(s.w)} 12 12)"><path d="M12 12V4M8 7.500L12 3l4 4.500"/></g>`}</svg><div><b>${suchtRoute === true ? 'Neue Route …' : weite(d)}</b><p>${esc(s.ziel ? N.name || 'Ziel' : s.text || 'Weiter')}</p></div><div class="row"><span>${N.wer ? `Zu ${esc(N.name)}${lz && alter(lz) > 90000 ? ` (Standort ${vor(lz.stand)})` : ', live'}<br>` : ''}Noch ${weite(rest)}, ${dauer(N.zeit * rest / N.laenge)}${FRAMED ? ' (Simulation)' : ''}</span><span class="row" style="gap:6px">${N.wer || N.via.length && !N.via.some(v => v.leise) && N.via.length > 7 ? '' : '<button data-do="stoppsuche">Stopp</button>'}<button data-do="ende">Beenden</button></span></div>`;
+  e.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${s.ziel || s.stopp ? '<path d="M6 21V4h12l-3 4 3 4H6"/>' : `<path d="M12 21v-9"/><g transform="rotate(${Math.round(s.w)} 12 12)"><path d="M12 12V4M8 7.500L12 3l4 4.500"/></g>`}</svg><div><b>${suchtRoute === true ? 'Neue Route …' : weite(d)}</b><p>${esc(s.ziel ? N.name || 'Ziel' : s.text || 'Weiter')}</p></div><div class="row"><span>${N.wer ? `Zu ${esc(N.name)}${lz && alter(lz) > 90000 ? ` (Standort ${vor(lz.stand)})` : ', live'}<br>` : ''}Noch ${weite(rest)}, ${dauer(rz)}${hr ? `, noch ${nf(Math.round(hr.auf / 5) * 5)} Hm` : ''}${FRAMED ? ' (Simulation)' : ''}</span><span class="row" style="gap:6px">${N.wer || N.via.length && !N.via.some(v => v.leise) && N.via.length > 7 ? '' : '<button data-do="stoppsuche">Stopp</button>'}<button data-do="ende">Beenden</button></span></div>`;
 }
 async function neu(still) {
   suchtRoute = still ? 'still' : true; const n = N, l = n.wer && liveVon(n.wer); n.neuT = Date.now(); let gut = true;
   try {
     const V = n.via || []; while (V[0]?.leise && (dist([me.la, me.lo], [V[0].la, V[0].lo]) < 1200 || V[1] && dist([me.la, me.lo], [V[1].la, V[1].lo]) < dist([V[0].la, V[0].lo], [V[1].la, V[1].lo]) * .7)) V.shift(); const p = await planeAlle([me.la, me.lo], l ? [] : V, l ? zuOrt(l) : n.nach, n.art, await quelle(), () => {}, !!n.kurvig && !l);
-    if (N === n) { N = {...p, name: n.name, wer: n.wer, tour: n.tour, treff: n.treff, neuT: Date.now(), pos: 0, ix: 0, gesagt: new Set(), weg: 0}; if (!still) sag('Neue Route.'); else if (p.schritte[0].text === n.schritte[n.ix]?.text) for (const k of ['n', 'f']) if (n.gesagt.has(n.ix + k)) N.gesagt.add(0 + k); }
+    if (N === n) { if (n.hp) hoeheLaden(p, n.hp.kind); N = {...p, name: n.name, wer: n.wer, tour: n.tour, treff: n.treff, neuT: Date.now(), pos: 0, ix: 0, gesagt: new Set(), weg: 0}; if (!still) sag('Neue Route.'); else if (p.schritte[0].text === n.schritte[n.ix]?.text) for (const k of ['n', 'f']) if (n.gesagt.has(n.ix + k)) N.gesagt.add(0 + k); }
   } catch { n.weg = -20; gut = false; }
   suchtRoute = false; lotse(); fog(); return gut;
 }
@@ -414,8 +419,10 @@ let laedt = null;
 async function gebiet(rk) {
   if (laedt) return; const [la, lo] = mitte(), url = await quelle().catch(() => null); if (!url) return toast('Zum Speichern brauchst du einmal Internet.');
   const J = [], g = rk / 111.2, h = g / Math.cos(la * Math.PI / 180); for (let z = 4; z <= 14; z++) { const n = 2 ** (14 - z) * 4096; for (let x = zuX(lo - h) / n | 0; x <= (zuX(lo + h) / n | 0); x++) for (let y = zuY(la + g) / n | 0; y <= (zuY(la - g) / n | 0); y++) J.push([z, x, y]); }
+  /* Dazu die Höhen, Datenstufe 4 bis 12. Meer hat keine Höhen und zählt als geladen. */
+  for (const [z, x, y] of [...J]) if (z <= 12) J.push([z, x, y, 1]);
   const c = await caches.open('gebiete-1'); let ok = 0, by = 0, bad = 0, i = 0; const L = laedt = {stop: false}, zeig = () => { const b = $('#gb'); if (b) { b.style.width = (ok + bad) / J.length * 100 + '%'; $('#gt').textContent = `${ok} von ${J.length} Teilen, ${nf(by / 1e6, 1)} MB`; } };
-  layers('geb'); await Promise.all([0, 1, 2, 3, 4, 5].map(async () => { while (i < J.length && !L.stop) { const [z, x, y] = J[i++]; try { const r = await fetch(url.replace('{z}', z).replace('{x}', x).replace('{y}', y), {cache: 'no-store'}); if (!r.ok) throw 0; const b = await r.blob(); await c.put(`https://karte.lokal/${z}/${x}/${y}`, new Response(b)); by += b.size; ok++; } catch { bad++; } zeig(); } }));
+  layers('geb'); await Promise.all([0, 1, 2, 3, 4, 5].map(async () => { while (i < J.length && !L.stop) { const [z, x, y, hoch] = J[i++]; try { const r = await fetch((hoch ? HOEHE : url).replace('{z}', z).replace('{x}', x).replace('{y}', y), {cache: 'no-store'}); if (hoch && r.status === 404) { await c.put(`https://hoehe.lokal/${z}/${x}/${y}`, new Response(null, {status: 204})); ok++; zeig(); continue; } if (!r.ok) throw 0; const b = await r.blob(); await c.put(`https://${hoch ? 'hoehe' : 'karte'}.lokal/${z}/${x}/${y}`, new Response(b)); by += b.size; ok++; } catch { bad++; } zeig(); } }));
   laedt = null; if (ok) { S.gebiete.push({la, lo, rk, by, t: Date.now(), ganz: ok === J.length}); save(); } toast(L.stop ? 'Abgebrochen. Das Geladene bleibt gespeichert.' : bad ? `${bad} Teile fehlen. Bitte später nochmal speichern.` : `Gebiet gespeichert, ${nf(by / 1e6)} MB. Karte, Suche und Navigation gehen dort jetzt offline.`); if ($('#geb')) layers('geb');
 }
 function here() {
@@ -566,13 +573,11 @@ function show(a) {
   ${!motor(a.kind) && a.c.dist > 400 ? `<details><summary>Segment anlegen</summary><form id="segf" style="display:grid;gap:12px"><label>Name<input id="sname" required maxlength="60" placeholder="z. B. Anstieg am See"></label><label>Start: <span id="so"></span><input id="s0" type="range" min="0" max="${a.pts.length - 2}" value="${a.pts.length * .2 | 0}"></label><label>Ziel: <span id="s1o"></span><input id="s1" type="range" min="1" max="${a.pts.length - 1}" value="${a.pts.length * .5 | 0}"></label><div><button class="go">Segment speichern</button></div></form></details>` : ''}
 `);
   dmap = L.map('dmap'); const parts = []; a.pts.forEach((p, i) => { if (!i || p[4]) parts.push([]); parts.at(-1).push([p[0], p[1]]); });
-  dmap.fitBounds(parts.flat(), {padding: [20, 20], maxZoom: 17, animate: false}); tiles(dmap);
+  dmap.fitBounds(parts.flat(), {padding: [20, 20], maxZoom: 17, animate: false}); tiles(dmap, a.kind);
   { const alle = acts.map(x => x.pts); new Decke(z => nebel(z, alle)).addTo(dmap); }
   L.polyline(parts, {color: look().route, weight: 4}).addTo(dmap);
   if (hasE) {
-    const s = $('#prof'), w = s.clientWidth, P = a.pts.map((p, i) => [a.c.cum[i], p[2]]).filter(p => p[1] != null), lo = Math.min(...P.map(p => p[1])), hi = Math.max(lo + 20, ...P.map(p => p[1]));
-    const d = P.map(p => (p[0] / a.c.dist * w).toFixed(1) + ' ' + (105 - (p[1] - lo) / (hi - lo) * 80).toFixed(1)).join('L');
-    s.innerHTML = `<path d="M0 112L${d}L${w} 112Z" fill="#6fa9a8" stroke="none"/><path d="M${d}"/><g fill="currentColor" stroke="none" font-size="13"><text y="14">${nf(hi)} m höchster Punkt</text><text y="128">${nf(lo)} m tiefster Punkt</text><text x="${w}" y="128" text-anchor="end">${km(a.c.dist)}</text></g>`;
+    profilBild($('#prof'), a.pts.map((p, i) => [a.c.cum[i], p[2]]).filter(p => p[1] != null), a.c.dist);
   }
   if ($('#segf')) {
     const hl = L.polyline([], {color: STILE[S.stil]?.farben && !STILE[S.stil].hell ? '#ffffff' : '#0d2b2f', weight: 7}).addTo(dmap), up = () => { const x = +$('#s0').value, y = +$('#s1').value; $('#so').textContent = nf(a.c.cum[x] / 1000, 2) + ' km'; $('#s1o').textContent = nf(a.c.cum[y] / 1000, 2) + ' km'; hl.setLatLngs(a.pts.slice(x, y + 1).map(p => [p[0], p[1]])); };
@@ -640,7 +645,7 @@ function fromGpx(text, file) {
 }
 document.addEventListener('change', async e => {
   const t = e.target;
-  crewSchalter(t); if (t.id === 'kind') { S.kind = t.value; save(); panel(); }
+  crewSchalter(t); if (t.id === 'kind') { S.kind = t.value; save(); panel(); kindNeu(); }
   if (t.id === 'filt') { filt = t.value; draw(); }
   if (t.id === 'goal') { S.ziel = Math.min(999, Math.max(0, Math.round(+t.value) || 0)); t.value = S.ziel || ''; save(); draw(); }
   if (t.id === 'trim') { S.trim = t.checked; save(); }

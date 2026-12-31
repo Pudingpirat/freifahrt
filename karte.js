@@ -23,9 +23,26 @@ const STILE = {
     farben: {land: '#efe0bd', wald: '#cfcf9c', wiese: '#e0d8a8', ort: '#e3cd9f', industrie: '#dcc79c', sand: '#f3e3b0', wasser: '#a9c3b8', haus: '#c9ac7a', hausrand: '#9c7f50', rand: '#8a6c42', autobahn: '#a3462f', autobahnrand: '#5c2413', bund: '#c9803f', bundrand: '#6e421a', land1: '#e2b66c', land1rand: '#86612c', klein: '#fbf2d8', weg: '#8f754c', bahn: '#5d4c33', text: '#3b2a14', halo: '#f6ebcf', wassertext: '#3d655c', gipfel: '#6b4420', tank: '#a3231a', schild: ['#e2b66c', '#3b2a14'], autobahnschild: ['#a3462f', '#fff']}}
 };
 const farbenVon = (stil, nacht) => { const s = STILE[stil] || STILE.auto; return s.farben ? {...FARBEN[s.hell ? 'tag' : 'nacht'], ...s.farben} : FARBEN[nacht ? 'nacht' : 'tag']; };
+/* Sport-Karte: große Straßen Richtung Hintergrund mischen, Wege kräftig. Genutzt wird nur, was in den Kacheln wirklich steht:
+   class path/track, subclass (path, footway, cycleway, steps, pedestrian, platform), bicycle, foot, access, brunnel. */
+const farbMix = (a, b, t) => '#' + [1, 3, 5].map(i => Math.round(parseInt(a.substr(i, 2), 16) * (1 - t) + parseInt(b.substr(i, 2), 16) * t).toString(16).padStart(2, '0')).join('');
+const helligkeit = f => [1, 3, 5].reduce((s, i, j) => s + parseInt(f.substr(i, 2), 16) * [.3, .59, .11][j], 0);
+const sportFarben = F => { const G = {...F}; for (const k of ['autobahn', 'autobahnrand', 'bund', 'bundrand', 'land1', 'land1rand', 'rand']) G[k] = farbMix(F[k], F.land, .55); return G; };
+const WEGFARBE = {rad: ['#6a22b8', '#dcb0ff'], gehen: ['#b8120c', '#ffb585'], lauf: ['#00704a', '#7df2b8']};
+function sportWege(art, F, line, w) {
+  const nacht = helligkeit(F.land) < 128, farbe = WEGFARBE[art][+nacht], frei = p => p.subclass !== 'platform' && p.access !== 'no', rad = p => p.subclass === 'cycleway' || p.bicycle === 'designated', pfad = p => p.class === 'path', feld = p => p.class === 'track', stufen = p => p.subclass === 'steps';
+  /* 0 = blass, 1 = mittel, 2 = kräftig, 3 = Treppe */
+  const rang = {
+    rad: p => !frei(p) || p.bicycle === 'no' || stufen(p) ? 0 : rad(p) ? 2 : feld(p) || p.bicycle === 'yes' ? 1 : 0,
+    gehen: p => !frei(p) || p.foot === 'no' ? 0 : stufen(p) ? 3 : p.subclass === 'cycleway' ? 1 : 2,
+    lauf: p => !frei(p) || p.foot === 'no' ? 0 : stufen(p) ? 3 : 2
+  }[art], ist = (n, t) => (z, f) => { const p = f.props; return (pfad(p) || feld(p)) && (p.brunnel === 'tunnel') === t && rang(p) === n; };
+  const l = (c, b, n, x, t = false) => line('transportation', c, w(...b), ist(n, t), 12, x), stark = [[12, 1], [14, 1.8], [16, 3.4], [19, 8]], rand = stark.map(([z, b]) => [z, b + 2]), mittel = [[12, .7], [14, 1.3], [16, 2.4], [19, 6]];
+  return [l(F.weg, [[13, .6], [18, 2.5]], 0, {dash: [4, 3], opacity: .55}), ...[1, 2, 3].map(n => l(farbe, mittel, n, {opacity: .3}, true)), l(farbe, mittel, 1, {dash: [7, 3], opacity: .8}), l(F.halo, rand, 2, {opacity: .8}), l(farbe, stark, 2), l(F.halo, rand, 3), l(farbe, [[12, 1.4], [14, 2.6], [16, 5], [19, 11]], 3, {lineCap: 'butt', dash: [2, 2]})];
+}
 const BILD = (() => { try { return !!new OffscreenCanvas(1, 1).getContext('2d') && !!document.createElement('canvas').getContext('bitmaprenderer'); } catch { return false; } })();
-function eigeneKarte(url, stil, nacht, orte, mehr) {
-  const P = protomapsL, F = farbenVon(stil, nacht), glanz = STILE[stil]?.glanz || 0, [sb, st] = F.schild || ['#ffc83d', '#24383a'], [ab, at] = F.autobahnschild || ['#1f5a9e', '#ffffff'], w = (...s) => P.exp(1.5, s), cls = (...k) => (z, f) => k.includes(f.props.class);
+function eigeneKarte(url, stil, nacht, orte, mehr, sport) {
+  const P = protomapsL, F = sport ? sportFarben(farbenVon(stil, nacht)) : farbenVon(stil, nacht), glanz = sport ? 0 : STILE[stil]?.glanz || 0, [sb, st] = F.schild || ['#ffc83d', '#24383a'], [ab, at] = F.autobahnschild || ['#1f5a9e', '#ffffff'], w = (...s) => P.exp(1.5, s), cls = (...k) => (z, f) => k.includes(f.props.class);
   const road = (...k) => (z, f) => k.includes(f.props.class) && f.props.brunnel !== 'tunnel', tunnel = (...k) => (z, f) => k.includes(f.props.class) && f.props.brunnel === 'tunnel';
   const poly = (dataLayer, fill, filter, x) => ({dataLayer, symbolizer: new P.PolygonSymbolizer({fill, ...x}), filter});
   const line = (dataLayer, color, width, filter, minzoom = 0, x) => ({dataLayer, minzoom, symbolizer: new P.LineSymbolizer({color, width, lineCap: 'round', lineJoin: 'round', ...x}), filter});
@@ -44,7 +61,7 @@ function eigeneKarte(url, stil, nacht, orte, mehr) {
     poly('water', F.wasser, (z, f) => f.props.brunnel !== 'tunnel'), line('waterway', F.wasser, w([9, .5], [13, 1.4], [18, 7]), (z, f) => f.props.brunnel !== 'tunnel', 9),
     poly('aeroway', F.industrie, (z, f) => f.geomType === 3),
     {...poly('building', F.haus, undefined, {stroke: F.hausrand, width: .6}), minzoom: 14},
-    line('transportation', F.weg, w([13, .6], [18, 2.5]), road('path', 'track'), 13, {dash: [4, 3]}),
+    ...(sport ? sportWege(sport, F, line, w) : [line('transportation', F.weg, w([13, .6], [18, 2.5]), road('path', 'track'), 13, {dash: [4, 3]})]),
     ...R.map(([k, c, , b, z]) => line('transportation', c, w(...b), tunnel(...k), Math.max(z, 11), {opacity: .4})),
     ...(glanz ? R.slice(3).map(([k, c, , b, z]) => line('transportation', c, w(...b.map(([a, n]) => [a, n * 2 + 7])), road(...k), Math.max(z, 8), {opacity: glanz})) : []),
     ...R.map(([k, , r, b, z]) => line('transportation', r, w(...b.map(([a, n]) => [a, n + (a < 11 ? .6 : 1.8)])), road(...k), Math.max(z, 8))),
@@ -64,7 +81,7 @@ function eigeneKarte(url, stil, nacht, orte, mehr) {
     {dataLayer: 'poi', minzoom: 17, filter: (z, f) => orte.includes(katVon(f.props)), symbolizer: new OrtSymbol()},
     spot(F.gipfel, 'mountain_peak', undefined, 14),
     spot(F.wassertext, 'poi', (z, f) => f.props.subclass === 'viewpoint' || f.props.class === 'castle', 15),
-    along('transportation_name', 12, (z, f) => !['path', 'track', 'rail', 'service'].includes(f.props.class) && !!f.props.name, 15), along('transportation_name', 11, cls('path', 'track', 'service'), 17),
+    along('transportation_name', 12, (z, f) => !['path', 'track', 'rail', 'service'].includes(f.props.class) && !!f.props.name, 15), ...(sport ? [along('transportation_name', 12, cls('path', 'track'), 15), along('transportation_name', 11, cls('service'), 17)] : [along('transportation_name', 11, cls('path', 'track', 'service'), 17)]),
     along('waterway', 12, undefined, 13, {fill: F.wassertext}), center('water_name', 13, (z, f) => f.geomType === 1, 11, 19, {fill: F.wassertext, font: font(13)}),
     {dataLayer: 'housenumber', minzoom: 18, symbolizer: new P.CenteredTextSymbolizer({labelProps: ['housenumber'], font: font(11, 400), fill: F.text, stroke: F.halo, width: 2})}
   ];

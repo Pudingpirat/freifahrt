@@ -58,12 +58,12 @@ class Graph {
   /* Kanten zu Punkten [X, Y, Kreuzung, Klasse danach, Hinweis] */
   punkte(weg) {
     const {S, R} = this, P = []; let zeit = 0, letzte = NaN; const eck = 2 * (this.g?.m || 0);
-    for (const k of weg) { zeit += R.D[k]; const e = R.E[k]; if (e === -1) continue; let kc, q;
-      if (e >= 0 && e < eck) { q = linieVon(this.g, e >> 1, !(e & 1)); kc = this.g.C[e >> 1]; } else { q = [...this.ort(R.V[k]), ...this.ort(R.Z[k])]; const x = e < 0 ? -2 - e : e; let j = this.kE.length - 1; while (this.kE[j] > x) j--; kc = this.kl[j].kC[x - this.kE[j] >> 1]; }
+    for (const k of weg) { zeit += R.D[k]; const e = R.E[k]; if (e === -1) continue; let kc, q, bk = 0;
+      if (e >= 0 && e < eck) { q = linieVon(this.g, e >> 1, !(e & 1)); kc = this.g.C[e >> 1]; } else { q = [...this.ort(R.V[k]), ...this.ort(R.Z[k])]; const x = e < 0 ? -2 - e : e; let j = this.kE.length - 1; while (this.kE[j] > x) j--; kc = this.kl[j].kC[x - this.kE[j] >> 1]; bk = this.kl[j].kU[x - this.kE[j] >> 1]; }
       /* Gabelung: Wohin geht es, wenn auch andere Fahrbahnen fast geradeaus führen? */
       let seite = 0; const i = R.V[k], u = R.U[k]; if (this.motor && letzte === letzte && this.knoten(i)) for (let a = S[i]; a < S[i + 1]; a++) if (a !== k && R.E[a] >= 0 && R.U[a] === R.U[a] && Math.cos(R.U[a] - letzte) > .6 && Math.cos(R.U[a] - u) < .99999) { const c = R.E[a] < eck ? this.g.C[R.E[a] >> 1] : 9; if ((c & 7) < 6 && ((kc & 8) || !(c & 8))) seite = Math.sign(Math.sin(u - R.U[a])) || seite; }
       const [X, Y] = [q[0], q[1]], l = P.at(-1); if (l && Math.abs(l[0] - X) < 24 && Math.abs(l[1] - Y) < 24) { l[2] = this.knoten(i) ? 3 : l[2]; l[3] = kc; l[4] = seite; } else P.push([X, Y, this.knoten(i) ? 3 : 0, kc, seite]);
-      for (let a = 2; a < q.length; a += 2) P.push([q[a], q[a + 1], 0, kc, 0]); letzte = R.W[k]; }
+      for (let a = 2; a < q.length; a += 2) P.push([q[a], q[a + 1], 0, kc, 0, bk]); letzte = R.W[k]; }
     return {P, zeit};
   }
 }
@@ -88,7 +88,7 @@ async function planeAlle(von, via, nach, art, url, melde = () => {}, kurvig = fa
   const Q = [...via.map(v => [v.la, v.lo]), nach]; let R0 = null, a = von;
   for (let i = 0; i < Q.length; i++) { const p = await plane(a, Q[i], art, url, f => melde((i + f) / Q.length), kurvig); a = Q[i];
     if (i < Q.length - 1) { const v = via[i], z = p.schritte.at(-1); z.ziel = false; z.stopp = true; z.text = 'Zwischenstopp' + (v.name ? ': ' + v.name : ''); if (v.leise) p.schritte.pop(); p.via = [{...v, d: p.laenge}]; } else p.via = [];
-    if (!R0) R0 = p; else { const o = R0.laenge; R0.pts.push(...p.pts); R0.cum.push(...p.cum.map(d => d + o)); R0.schritte.push(...p.schritte.map(s => ({...s, d: s.d + o}))); R0.via.push(...p.via.map(v => ({...v, d: v.d + o}))); R0.laenge += p.laenge; R0.zeit += p.zeit; R0.fehlt += p.fehlt; R0.nach = p.nach; } }
+    if (!R0) R0 = p; else { const o = R0.laenge; R0.pts.push(...p.pts); R0.cum.push(...p.cum.map(d => d + o)); R0.bau.push(...p.bau.map(b => b.map(d => d + o))); R0.schritte.push(...p.schritte.map(s => ({...s, d: s.d + o}))); R0.via.push(...p.via.map(v => ({...v, d: v.d + o}))); R0.laenge += p.laenge; R0.zeit += p.zeit; R0.fehlt += p.fehlt; R0.nach = p.nach; } }
   R0.kurvig = kurvig; return R0;
 }
 /* Rundtour: Kreis durch mehrere Richtungen probieren, Länge anpassen, die schönste behalten */
