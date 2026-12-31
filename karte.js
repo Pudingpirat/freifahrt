@@ -74,10 +74,12 @@ function eigeneKarte(url, stil, nacht, orte, mehr) {
   /* Kacheln verdeckt malen und als fertiges Bild zeigen. Bilder verschiebt der Browser viel schneller als Zeichenflächen. */
   if (BILD) {
     const malen = karte.renderTile.bind(karte);
-    karte.renderTile = async (c, el, key, fertig = () => {}) => {
+    karte.renderTile = async (c, el, key, fertig) => {
+      /* Wird eine Kachel vor dem ersten Zeigen neu gemalt, meldet der neue Lauf sie fertig, sonst bliebe sie unsichtbar */
+      if (fertig) el._fertig = fertig;
       const v = new OffscreenCanvas(1, 1), n = el._n = (el._n || 0) + 1; let ok = false; Object.defineProperty(v, 'key', {get: () => el._n === n ? el.key : undefined});
       await malen(c, v, key, () => { ok = true; }); if (!ok || el.key !== key || el._n !== n) return;
-      el.getContext('bitmaprenderer').transferFromImageBitmap(v.transferToImageBitmap()); fertig();
+      el.getContext('bitmaprenderer').transferFromImageBitmap(v.transferToImageBitmap()); const f = el._fertig; el._fertig = null; f?.();
     };
   }
   return karte;

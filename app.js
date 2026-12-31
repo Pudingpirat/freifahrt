@@ -1,5 +1,5 @@
 'use strict';
-/* Freifahrt v16. Alle Daten bleiben auf dem Gerät (IndexedDB), außer was du in crew.js selbst teilst.
+/* Freifahrt v17. Alle Daten bleiben auf dem Gerät (IndexedDB), außer was du in crew.js selbst teilst.
    Punkt = [lat, lon, höhe|null, zeit in ms, 1 = Lücke davor] */
 const PREVIEW = self !== top || new URLSearchParams(location.search).has('demo');
 const NATIV = self.FreifahrtNativ; // nur in der Android-App vorhanden
@@ -131,7 +131,9 @@ async function quelle() {
     self.fetch = async (u, o) => { const k = String(u).match(/\/vt\/(\d+)(\/\d+\/\d+)$/); if (!k) return f(u, o); let d = vt[k[1] + k[2]]; if (k[1] === '14') d = (await (fein ??= f('preview-vt14.json').then(r => r.json())))[k[1] + k[2]]; return new Response(d ? Uint8Array.from(atob(d), c => c.charCodeAt()) : new Uint8Array()); };
     return vurl = location.origin + '/vt/{z}/{x}/{y}';
   }
-  const r = await fetch('https://tiles.openfreemap.org/planet'); if (!r.ok) throw Error('Dienst antwortet nicht'); return vurl = (await r.json()).tiles[0];
+  await Pk.bereit;
+  try { const r = await fetch('https://tiles.openfreemap.org/planet', Pk.da.size ? {signal: AbortSignal.timeout(6000)} : {}); if (!r.ok) throw Error('Dienst antwortet nicht'); return vurl = (await r.json()).tiles[0]; }
+  catch (e) { if (Pk.da.size) return 'https://tiles.openfreemap.org/planet/paket/{z}/{x}/{y}.pbf'; throw e; }
 }
 const own = async () => eigeneKarte(await quelle(), S.stil, dark(), S.orte, FRAMED ? {minZoom: 11} : {});
 const look = () => (STILE[S.stil] || STILE.auto).app;
@@ -164,7 +166,8 @@ function layers(zu) {
   if (zu) reiter = zu; const auf = $('#quellen')?.open || google(S.base) ? ' open' : '';
   open(`${head('Karte')}<div class="seg" role="group">${[['stil', 'Aussehen'], ['zeig', 'Anzeigen'], ['geb', 'Offline']].map(([k, n]) => `<button data-do="reiter" data-k="${k}" aria-pressed="${reiter === k}">${n}</button>`).join('')}</div>` + (reiter === 'stil' ? `<div class="stile">${Object.entries(STILE).map(([k, s]) => `<button data-do="stil" data-k="${k}" aria-pressed="${S.base === 'eigen' && S.stil === k}">${thumb(k)}<span>${s.name}</span><small>${s.info || 'Tag und Nacht automatisch'}</small></button>`).join('')}</div>
   <details id="quellen"${auf}><summary>Andere Karten und Satellit</summary><div class="pick">${Object.entries(BASES).map(([k, n]) => `<button data-do="base" data-k="${k}" aria-pressed="${S.base === k}">${n}</button>`).join('')}</div><p class="mute">Der eingebaute Satellit zeigt etwa 10 m pro Bildpunkt. Ganz nah wechselt die App zur Straßenkarte.</p><h3>Google Maps freischalten</h3>${FRAMED ? '<p>Das geht nur in der installierten App, nicht in dieser Vorschau.</p>' : `<p class="mute">Google verlangt dafür einen eigenen Schlüssel mit aktivierter „Map Tiles API“. Er bleibt auf diesem Gerät und kommt nicht in die Sicherung.</p><form id="keyf" style="display:grid;gap:12px"><label>Google-Schlüssel<input id="gkey" type="password" autocomplete="off" placeholder="${gkey ? 'Gespeichert, zum Ändern neu eingeben' : 'AIza…'}"></label><div class="row"><button class="go">Speichern</button>${gkey ? '<button type="button" class="txt" data-do="nokey">Schlüssel entfernen</button>' : ''}</div></form>`}<div class="row">${link(G + '@?api=1&map_action=map&basemap=satellite&zoom=' + map.getZoom() + '&center=' + ll([map.getCenter().lat, map.getCenter().lng]), 'Ausschnitt im Google-Satelliten öffnen')}</div></details>`
-  : reiter === 'zeig' ? `<h2>Nebel</h2><div class="seg">${[[0, 'Aus'], [.45, 'Leicht'], [1, 'Dicht']].map(([v, n]) => `<button data-do="mist" data-k="${v}" aria-pressed="${S.mist === v}">${n}</button>`).join('')}</div><p class="mute">Dicht: Du siehst nur, was du schon aufgedeckt hast. Leicht: Die Karte schimmert durch.</p><h2>Symbole</h2><div class="kats">${Object.keys(KAT).map(k => `<button data-do="kat" data-k="${k}" aria-pressed="${S.orte.includes(k)}">${symbol(k)}${KAT[k].name}</button>`).join('')}</div>` : `${FRAMED ? '<p>In der installierten App speicherst du hier Karte, Suche und Navigation für unterwegs ohne Netz. In der Vorschau geht das nicht.</p>' : laedt ? '<p id="gt">Lade …</p><div class="bar"><i id="gb" style="width:0"></i></div><div><button data-do="gstop">Abbrechen</button></div>' : `<p>Umkreis um ${me ? 'deinen Standort' : 'die Kartenmitte'} speichern:</p><div class="row">${[5, 10, 20].map(k => `<button data-do="gebiet" data-k="${k}">${k} km</button>`).join('')}</div>${S.gebiete.map(x => `<p class="mute">${x.rk} km um ${grid(x.la, x.lo).slice(0, 6)}, ${day(x.t)}, ${nf(x.by / 1e6)} MB${x.ganz ? '' : ', unvollständig'}</p>`).join('')}${S.gebiete.length ? '<div><button class="txt" data-do="gweg" style="padding-left:0">Alle Gebiete löschen</button></div>' : ''}`}`));
+  : reiter === 'zeig' ? `<h2>Nebel</h2><div class="seg">${[[0, 'Aus'], [.45, 'Leicht'], [1, 'Dicht']].map(([v, n]) => `<button data-do="mist" data-k="${v}" aria-pressed="${S.mist === v}">${n}</button>`).join('')}</div><p class="mute">Dicht: Du siehst nur, was du schon aufgedeckt hast. Leicht: Die Karte schimmert durch.</p><h2>Symbole</h2><div class="kats">${Object.keys(KAT).map(k => `<button data-do="kat" data-k="${k}" aria-pressed="${S.orte.includes(k)}">${symbol(k)}${KAT[k].name}</button>`).join('')}</div>` : `${FRAMED ? '<p>In der installierten App speicherst du hier Karte, Suche und Navigation für unterwegs ohne Netz. In der Vorschau geht das nicht.</p>' : `<h2>Ganz Deutschland</h2><div id="pk" style="display:grid;gap:12px"></div><h2>Anderes Gebiet, zum Beispiel im Urlaub</h2>` + (laedt ? '<p id="gt">Lade …</p><div class="bar"><i id="gb" style="width:0"></i></div><div><button data-do="gstop">Abbrechen</button></div>' : `<p>Umkreis um ${me ? 'deinen Standort' : 'die Kartenmitte'} speichern:</p><div class="row">${[5, 10, 20].map(k => `<button data-do="gebiet" data-k="${k}">${k} km</button>`).join('')}</div>${S.gebiete.map(x => `<p class="mute">${x.rk} km um ${grid(x.la, x.lo).slice(0, 6)}, ${day(x.t)}, ${nf(x.by / 1e6)} MB${x.ganz ? '' : ', unvollständig'}</p>`).join('')}${S.gebiete.length ? '<div><button class="txt" data-do="gweg" style="padding-left:0">Alle Gebiete löschen</button></div>' : ''}`)}`));
+  if (reiter === 'geb' && !FRAMED) pkOeffnen();
 }
 /* Strecken als fertige Pfade in Weltkoordinaten (Zoom 0), je Zoomstufe vereinfacht und gemerkt */
 const pfade = new WeakMap(), welt = (la, lo) => { const s = Math.sin(la * Math.PI / 180); return [(lo + 180) / 360 * 256, (.5 - Math.log((1 + s) / (1 - s)) / 4 / Math.PI) * 256]; };
@@ -320,7 +323,7 @@ const pin = L.circleMarker([0, 0], {radius: 9, color: '#fff', weight: 3, fillCol
 let spot = null, ziel = null;
 function place(la, lo, acc, ort) {
   spot = [la, lo]; folgt = null; ziel = ort?.name || ''; favOrt = ort?.fav ? S.fav.find(f => f.id === ort.fav) : {la, lo, name: ort?.name || '', art: S.fav.some(f => f.art === 'haus') || ort ? 'stern' : 'haus'}; pin.setLatLng(spot).addTo(map).bringToFront();
-  open(`${head(ort ? esc(ort.name || KAT[ort.kat]?.name || 'Ort') : 'Punkt auf der Karte')}${ort?.kat ? `<div class="row">${symbol(ort.kat, 36)}<b>${KAT[ort.kat].name}</b>${me ? `<span class="mute">${km(dist([me.la, me.lo], spot))} Luftlinie</span>` : ''}</div>` : ''}
+  open(`${head(ort ? esc(ort.name || KAT[ort.kat]?.name || 'Ort') : 'Punkt auf der Karte')}${ort?.kat ? `<div class="row">${zeichen(ort, 36)}<b>${KUECHE[ort.kueche]?.[0] || KAT[ort.kat].name}</b>${me ? `<span class="mute">${km(dist([me.la, me.lo], spot))} Luftlinie</span>` : ''}</div>` : ''}
   <div class="row"><button class="go" data-do="route">Hierhin navigieren</button><button data-do="fav">${ort?.fav ? 'Lieblingsort ändern' : 'Als Lieblingsort speichern'}</button></div>
   <details><summary>Koordinaten und andere Apps</summary><div class="row">${link(G + 'dir/?api=1&destination=' + ll(spot), 'Google Maps')}${link(A + 'daddr=' + ll(spot), 'Apple Karten')}</div>
   <div><p class="mute">Militärkoordinaten (MGRS)</p><p class="big">${grid(la, lo)}</p><p class="mute">GPS: ${deg(la, lo)}${acc ? `, Genauigkeit etwa ${nf(acc)} m` : ''}</p></div>
@@ -334,16 +337,18 @@ function favForm(f) {
 }
 let favOrt = null;
 /* Suche */
-let treffer = [];
+let treffer = [], kuechen = Object.keys(KUECHE);
 const mitte = () => me ? [me.la, me.lo] : [map.getCenter().lat, map.getCenter().lng];
 function coord() {
   open(`${head('Wohin?')}<form id="gof" style="display:grid;gap:12px"><div class="row" style="flex-wrap:nowrap"><input id="go" type="search" required autocomplete="off" aria-label="Name, Straße oder Koordinaten" placeholder="Name, Straße, Koordinaten"><button class="go">Suchen</button></div></form>${liveLeute().length ? `<div>${liveLeute().map(personKnopf).join('')}</div>` : ''}<div class="fav">${['haus', 'arbeit'].filter(k => !S.fav.some(f => f.art === k)).map(k => `<button data-do="favneu" data-k="${k}">${favBild(k)}${FAV[k].name} festlegen</button>`).join('')}${[...S.fav].sort((a, b) => Object.keys(FAV).indexOf(a.art) - Object.keys(FAV).indexOf(b.art)).map(f => `<button data-do="favgeh" data-id="${esc(f.id)}">${favBild(f.art)}${esc(f.name)}</button>`).join('')}</div><div class="kats raster">${Object.keys(KAT).map(k => `<button data-do="nahe" data-k="${k}">${symbol(k)}${KAT[k].name}</button>`).join('')}</div><div id="erg" aria-live="polite"><p class="mute">Umkreis etwa 8 km ${me ? 'um deinen Standort' : 'um die Kartenmitte'}. ${PREVIEW ? '' : '<button class="txt" data-do="here">Meinen Standort zeigen</button>'}</p></div>`);
 }
-async function finden(test, genug, was) {
+async function finden(test, genug, was, essen, ringe) {
   const box = $('#erg'); box.innerHTML = '<p>Suche …</p>'; box.scrollIntoView({block: 'nearest'});
   try {
-    const {orte, fehlt} = await umkreis(...mitte(), await quelle(), test, genug); if (!box.isConnected) return; treffer = orte.slice(0, 30);
-    box.innerHTML = treffer.map((o, i) => `<button class="ort" data-do="ort" data-i="${i}">${o.kat ? symbol(o.kat) : ''}<span>${esc(o.name || KAT[o.kat]?.name || 'Ohne Namen')}<small>${{place: 'Ort', transportation_name: 'Straße', mountain_peak: 'Gipfel'}[o.art] || KAT[o.kat]?.name || ''}</small></span>${o.d < 1000 ? nf(o.d) + ' m' : km(o.d)}</button>`).join('') || `<p>${fehlt ? 'Hier fehlen Kartendaten. Mit Internet nochmal versuchen oder das Gebiet speichern.' : esc(was) + ' in der Nähe nicht gefunden.'}</p>`; box.scrollIntoView({block: 'nearest'});
+    const {orte, fehlt} = await umkreis(...mitte(), await quelle(), test, genug, ringe); if (!box.isConnected) return; treffer = orte.slice(0, 30);
+    /* Restaurants: Küchen zur Auswahl, häufige in der Nähe zuerst */
+    if (essen === '') { const z = {}; for (const o of orte) if (o.kueche) z[o.kueche] = (z[o.kueche] || 0) + 1; kuechen = Object.keys(KUECHE).sort((a, b) => !!KETTE[b] - !!KETTE[a] || (z[b] || 0) - (z[a] || 0)); }
+    box.innerHTML = (essen === undefined ? '' : `<div class="wahlreihe" role="group" aria-label="Küche"><button data-do="nahe" data-k="essen" aria-pressed="${!essen}">Alle</button>${kuechen.map(k => `<button data-do="kueche" data-k="${k}" aria-pressed="${essen === k}">${KUECHE[k][0]}</button>`).join('')}</div>`) + (treffer.map((o, i) => `<button class="ort" data-do="ort" data-i="${i}">${o.kat ? zeichen(o) : ''}<span>${esc(o.name || KAT[o.kat]?.name || 'Ohne Namen')}<small>${{place: 'Ort', transportation_name: 'Straße', mountain_peak: 'Gipfel'}[o.art] || KUECHE[o.kueche]?.[0] || KAT[o.kat]?.name || ''}</small></span>${o.d < 1000 ? nf(o.d) + ' m' : km(o.d)}</button>`).join('') || `<p>${fehlt ? 'Hier fehlen Kartendaten. Mit Internet nochmal versuchen oder das Gebiet speichern.' : esc(was) + ' in der Nähe nicht gefunden.'}</p>`); box.querySelector('.wahlreihe [aria-pressed=true]')?.scrollIntoView({block: 'nearest', inline: 'center'}); box.scrollIntoView({block: 'nearest'});
   } catch { box.innerHTML = '<p>Ohne Internet und ohne gespeichertes Gebiet geht die Suche nicht.</p>'; }
 }
 const favZeig = f => place(f.la, f.lo, 0, {name: f.name, fav: f.id});
@@ -354,7 +359,7 @@ async function tipp(e) {
   const p = e.latlng.wrap(), X = zuX(p.lng), Y = zuY(p.lat); let b = null;
   if (S.base === 'eigen' && map.getZoom() >= 15) try {
     let bd = (20 * 2 ** (22 - map.getZoom()) * 4096 / 2 ** 16) ** 2; const t = await kachel(X / 4096 | 0, Y / 4096 | 0, await quelle());
-    for (const f of t.get('poi') || []) { const k = katVon(f.props), q = f.geom[0][0], d = (q.x - X % 4096) ** 2 + (q.y - Y % 4096) ** 2; if (S.orte.includes(k) && d < bd && frei(...zuLL((X / 4096 | 0) * 4096 + q.x, (Y / 4096 | 0) * 4096 + q.y))) { bd = d; const c = zuLL((X / 4096 | 0) * 4096 + q.x, (Y / 4096 | 0) * 4096 + q.y); b = {la: c[0], lo: c[1], name: titel(f.props), kat: k}; } }
+    for (const f of t.get('poi') || []) { const k = katVon(f.props), q = f.geom[0][0], d = (q.x - X % 4096) ** 2 + (q.y - Y % 4096) ** 2; if (S.orte.includes(k) && d < bd && frei(...zuLL((X / 4096 | 0) * 4096 + q.x, (Y / 4096 | 0) * 4096 + q.y))) { bd = d; const c = zuLL((X / 4096 | 0) * 4096 + q.x, (Y / 4096 | 0) * 4096 + q.y); b = {la: c[0], lo: c[1], name: titel(f.props), kat: k, kueche: kuecheVon(f.props)}; } }
   } catch {}
   b ? place(b.la, b.lo, 0, b) : place(p.lat, p.lng);
 }
@@ -603,7 +608,7 @@ document.addEventListener('submit', e => {
   } else if (e.target.id === 'keyf') {
     const k = val('gkey'); if (!k) return; gkey = k; sess = {}; kv('gkey', k); if (!google(S.base)) S.base = 'satellite'; save(); tiles(map); layers();
   } else if (e.target.id === 'gof') {
-    const p = parse(val('go')); if (!p) { const w = val('go').toLowerCase(); return finden((e, x) => (titel(x).toLowerCase().includes(w)) || (e === 'poi' && KAT[katVon(x)]?.name.toLowerCase().includes(w)), 8, val('go')); }
+    const p = parse(val('go')); if (!p) { const w = val('go').toLowerCase(); return finden((e, x) => (titel(x).toLowerCase().includes(w)) || (e === 'poi' && (KAT[katVon(x)]?.name.toLowerCase().includes(w) || w.length > 1 && KUECHE[kuecheVon(x)]?.[1].split(' ').some(b => w.length > 2 && b.startsWith(w) || w.startsWith(b)))), 8, val('go')); }
     map.setView(p, 14); place(p[0], p[1]);
   } else if (e.target.id === 'segf') {
     const x = +$('#s0').value, y = +$('#s1').value, len = cur.c.cum[y] - cur.c.cum[x];
@@ -666,7 +671,8 @@ const DO = {
   favweg: () => { const f = favOrt; S.fav = S.fav.filter(x => x !== f); save(); sheet.close(); fog(); toast('Lieblingsort gelöscht.', 'Rückgängig', () => { S.fav.push(f); save(); fog(); }); },
   gross: () => gross(true), grosszu: () => gross(false),
   reiter: d => layers(d.k), coord, here, layers: () => layers('stil'), route: () => route(), rart: d => route(d.k), los, ende: () => stopp('Navigation beendet.'),
-  ort: d => { const o = treffer[+d.i]; follow = false; map.setView([o.la, o.lo], 17); place(o.la, o.lo, 0, o); }, nahe: d => finden((e, p) => e === 'poi' && KAT[d.k].ist(p), 12, KAT[d.k].name),
+  ort: d => { const o = treffer[+d.i]; follow = false; map.setView([o.la, o.lo], 17); place(o.la, o.lo, 0, o); }, nahe: d => finden((e, p) => e === 'poi' && KAT[d.k].ist(p), d.k === 'essen' ? 60 : 12, KAT[d.k].name, d.k === 'essen' ? '' : undefined),
+  kueche: d => finden((e, p) => e === 'poi' && passt(p, d.k), KETTE[d.k] ? 3 : 12, KUECHE[d.k][0], d.k, Pk.da.size ? 14 : 6),
   kat: d => { S.orte = S.orte.includes(d.k) ? S.orte.filter(k => k !== d.k) : [...S.orte, d.k]; save(); const y = sheet.scrollTop; layers(); sheet.scrollTop = y; tiles(map); },
   ton: (d, b) => { S.ton = !S.ton; save(); b.textContent = 'Ansage: ' + (S.ton ? 'an' : 'aus'); if (!S.ton) self.speechSynthesis?.cancel(); },
   gebiet: d => gebiet(+d.k), gstop: () => { laedt.stop = true; }, gweg: async (d, b) => { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Wirklich alle löschen?'; return; } await caches.delete('gebiete-1'); S.gebiete = []; save(); layers('geb'); },
@@ -724,4 +730,5 @@ function demo() {
   }
   if (!STILE[S.stil]) S.stil = 'auto'; crewStart();
   dress(); index(); tiles(map); seite(); fit(); if (PREVIEW) map.setView([me.la, me.lo], 12); fog(); bereit = true; if (S.loc || R) gpsOn(); if (R && !R.paused) run(); if (NATIV) { R ? nativ() : NATIV.leeren(); NATIV.laeuft(); }
+  if (!PREVIEW) setTimeout(pkStart, 4000);
 })();

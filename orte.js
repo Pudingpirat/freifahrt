@@ -19,9 +19,10 @@ const symbol = (k, g = 30) => `<svg viewBox="0 0 24 24" width="${g}" height="${g
 /* Symbol auf der Karte */
 class OrtSymbol {
   place(layout, geom, f) {
-    const a = geom[0][0], k = KAT[katVon(f.props)], r = 11;
+    const a = geom[0][0], kt = KETTE[kuecheVon(f.props)], k = kt ? {farbe: kt[1]} : KAT[katVon(f.props)], r = 11;
     return [{anchor: a, bboxes: [{minX: a.x - r, minY: a.y - r, maxX: a.x + r, maxY: a.y + r}], draw(c) {
       c.save(); c.globalAlpha = 1; c.beginPath(); c.roundRect ? c.roundRect(-r, -r, 2 * r, 2 * r, 6) : c.rect(-r, -r, 2 * r, 2 * r); c.fillStyle = k.farbe; c.fill(); c.lineWidth = 1.5; c.strokeStyle = '#fff'; c.stroke();
+      if (kt) { c.fillStyle = kt[2]; c.font = `800 ${kt[0].length > 1 ? 11 : 15}px Overpass, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(kt[0], 0, 1); c.restore(); return; }
       c.scale(.62, .62); c.translate(-12, -12); c.lineWidth = 2.6; c.lineCap = c.lineJoin = 'round'; c.stroke(new Path2D(k.bild)); c.restore();
     }}];
   }
@@ -33,7 +34,7 @@ const zuLL = (X, Y) => [Math.atan(Math.sinh(Math.PI * (1 - 2 * Y / WELT))) * 180
 const kachelSpeicher = new Map();
 function kachel(x, y, url, merken = true) {
   const k = x + '/' + y; if (kachelSpeicher.has(k)) return kachelSpeicher.get(k);
-  const p = new protomapsL.ZxySource(url, false).get({z: 14, x, y}, 4096);
+  const p = new protomapsL.ZxySource(url + (FRAMED ? '' : '#r'), false).get({z: 14, x, y}, 4096);
   if (merken) { kachelSpeicher.set(k, p); p.catch(() => kachelSpeicher.delete(k)); if (kachelSpeicher.size > 140) kachelSpeicher.delete(kachelSpeicher.keys().next().value); }
   return p;
 }
@@ -44,7 +45,7 @@ async function umkreis(la, lo, url, test, genug, ringe = 5) {
   for (let r = 0; r <= ringe; r++) {
     const J = []; for (let x = cx - r; x <= cx + r; x++) for (let y = cy - r; y <= cy + r; y++) if (Math.max(Math.abs(x - cx), Math.abs(y - cy)) === r) J.push([x, y]);
     await Promise.all(J.map(async ([x, y]) => { let t; try { t = await kachel(x, y, url); } catch { fehlt++; return; }
-      for (const e of ['poi', 'place', 'transportation_name', 'mountain_peak']) for (const f of t.get(e) || []) { const k = test(e, f.props); if (!k) continue; const g = f.geom[0], q = g[g.length >> 1]; if (q.x < 0 || q.y < 0 || q.x > 4096 || q.y > 4096) continue; const p = zuLL(x * 4096 + q.x, y * 4096 + q.y), o = {la: p[0], lo: p[1], name: titel(f.props), kat: e === 'poi' ? katVon(f.props) : null, art: e, d: dist([la, lo], p)}, id = e === 'transportation_name' ? o.name : o.name + p[0].toFixed(4) + p[1].toFixed(4), v = out.get(id); if (!v || v.d > o.d) out.set(id, o); } }));
+      for (const e of ['poi', 'place', 'transportation_name', 'mountain_peak']) for (const f of t.get(e) || []) { const k = test(e, f.props); if (!k) continue; const g = f.geom[0], q = g[g.length >> 1]; if (q.x < 0 || q.y < 0 || q.x > 4096 || q.y > 4096) continue; const p = zuLL(x * 4096 + q.x, y * 4096 + q.y), o = {la: p[0], lo: p[1], name: titel(f.props), kat: e === 'poi' ? katVon(f.props) : null, kueche: e === 'poi' ? kuecheVon(f.props) : '', art: e, d: dist([la, lo], p)}, id = e === 'transportation_name' ? o.name : o.name + p[0].toFixed(4) + p[1].toFixed(4), v = out.get(id); if (!v || v.d > o.d) out.set(id, o); } }));
     if (r > 0 && out.size >= genug) break;
   }
   return {orte: [...out.values()].sort((a, b) => a.d - b.d), fehlt};

@@ -1,4 +1,4 @@
-Freifahrt v16
+Freifahrt v17
 
 Damit GPS am Handy funktioniert, muss die App über eine https-Adresse laufen.
 Ein Doppelklick auf index.html reicht dafür nicht.
@@ -17,7 +17,8 @@ Erst wenn du auf "Google Maps" oder "Apple Karten" tippst, gehen die Punkte an d
 Eigene Karte: Die Stile stehen in karte.js unter STILE, Farben und Straßenbreiten kannst du dort ändern.
 Die Rohdaten kommen kostenlos und ohne Schlüssel von OpenFreeMap (OpenStreetMap).
 
-Suche und Navigation rechnen auf dem Handy. Mit "Offline-Gebiete" (Ebenen-Knopf) geht beides ohne Internet.
+Suche und Navigation rechnen auf dem Handy. Im Ebenen-Knopf unter "Offline" lässt sich ganz Deutschland speichern, dann geht alles ohne Internet.
+Die Pakete liegen in einem eigenen Projekt (freifahrt-karten). Küchenrichtung der Restaurants: Overture Maps (CDLA Permissive 2.0) oder am Namen erkannt.
 Der Planer kennt keine Abbiegeverbote, Sperrungen oder Staus.
 
 Satellit: Bilder von EOX (Sentinel-2 cloudless 2020, CC BY-NC-SA 4.0), nur für nicht kommerzielle Nutzung.
