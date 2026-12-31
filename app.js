@@ -1,5 +1,5 @@
 'use strict';
-/* Freifahrt v15. Alle Daten bleiben auf dem Gerät (IndexedDB), außer was du in crew.js selbst teilst.
+/* Freifahrt v16. Alle Daten bleiben auf dem Gerät (IndexedDB), außer was du in crew.js selbst teilst.
    Punkt = [lat, lon, höhe|null, zeit in ms, 1 = Lücke davor] */
 const PREVIEW = self !== top || new URLSearchParams(location.search).has('demo');
 const NATIV = self.FreifahrtNativ; // nur in der Android-App vorhanden
@@ -292,7 +292,10 @@ function nativ() {
 }
 const nativFehler = (m, aus) => gpsFehler(m, aus);
 const nativZurueck = () => { if (!$('#gross').hidden) { gross(false); return true; } if (sheet.open) { sheet.close(); return true; } if (view !== 'karte') { location.hash = 'karte'; return true; } return false; };
-const dienst = () => NATIV?.dienst(!!(R && !R.paused) || !!N, R && !R.paused ? 'Freifahrt zeichnet auf' : N ? 'Freifahrt navigiert' : 'Freifahrt-Funk läuft', !!F);
+const liveAn = () => !!C.sitz && C.bis > Date.now();
+function dienst() { if (!NATIV) return; const auf = !!R && !R.paused; NATIV.dienst(auf, auf || !!N || liveAn(), !!F, !!Ra.an, (auf ? 'Freifahrt zeichnet auf' : N ? 'Freifahrt navigiert' : F ? 'Freifahrt-Funk läuft' : liveAn() ? 'Live-Standort ist an' : 'Radio läuft') + (liveAn() && (auf || N || F) ? ', live' : '')); }
+/* Live-Zeit abgelaufen: Hintergrunddienst und GPS beenden */
+setInterval(() => { if (!NATIV || !C.sitz || !C.bis || liveAn()) return; C.bis = 0; merken(); dienst(); if (document.hidden && !N && (!R || R.paused)) gpsOff(); if (view === 'crew' && !document.hidden) vCrew(); }, 20000);
 let bereit = false;
 function gpsOff() { if (gid === 'nativ') NATIV.gps(false); else if (gid != null) navigator.geolocation.clearWatch(gid); gid = null; }
 function pos() { const e = $('#pos'); if (e) e.textContent = me ? `${grid(me.la, me.lo)}, ±${nf(me.acc)} m` : ''; }
@@ -424,7 +427,7 @@ function routeUrl(a) {
 /* ---------- Aufzeichnen ---------- */
 let R = null, watch = null, tick = null, lock = null, kept = 0;
 async function wake() { if (NATIV) return NATIV.wach(!!N); try { lock = await navigator.wakeLock?.request('screen'); } catch { lock = null; } }
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { if (S.loc || R) gpsOn(); if (N || F) wake(); if (NATIV) nativ(); lotse(); fog(); live(); pos(); } else if (!N && (!R || R.paused)) gpsOff(); if (R && !R.paused && document.visibilityState === 'visible') wake(); else if (R) keep(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { if (S.loc || R) gpsOn(); if (N || F) wake(); if (NATIV) nativ(); lotse(); fog(); live(); pos(); } else if (!N && (!R || R.paused) && !(NATIV && liveAn())) gpsOff(); if (R && !R.paused && document.visibilityState === 'visible') wake(); else if (R) keep(); });
 const keep = () => { kept = Date.now(); if (!PREVIEW) kv('live', R && {kind: R.kind, car: R.car, pts: R.pts, t0: R.t0, off: R.off, lief: !R.paused, paused: true, pausedAt: R.pausedAt || Date.now()}); };
 const clock = () => R.sim ? R.simT - R.t0 : (R.pausedAt || Date.now()) - R.t0 - R.off;
 function point(p) {
@@ -720,5 +723,5 @@ function demo() {
     if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
   }
   if (!STILE[S.stil]) S.stil = 'auto'; crewStart();
-  dress(); index(); tiles(map); seite(); fit(); if (PREVIEW) map.setView([me.la, me.lo], 12); fog(); bereit = true; if (S.loc || R) gpsOn(); if (R && !R.paused) run(); if (NATIV) R ? nativ() : NATIV.leeren();
+  dress(); index(); tiles(map); seite(); fit(); if (PREVIEW) map.setView([me.la, me.lo], 12); fog(); bereit = true; if (S.loc || R) gpsOn(); if (R && !R.paused) run(); if (NATIV) { R ? nativ() : NATIV.leeren(); NATIV.laeuft(); }
 })();

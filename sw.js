@@ -1,4 +1,4 @@
-const C = 'freifahrt-v15', F = ['./', 'index.html', 'app.css', 'app.js', 'crew.js', 'funk.js', 'anruf.js', 'radio.js', 'ziele.js', 'treffen.js', 'funk-tor.js', 'vendor/gtcrn.js', 'vendor/gtcrn.wasm', 'karte.js', 'orte.js', 'navi.js', 'vendor/overpass.css', 'vendor/protomaps-leaflet.js', 'vendor/leaflet.js', 'vendor/leaflet.css', 'vendor/mgrs.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
+const C = 'freifahrt-v16', F = ['./', 'index.html', 'app.css', 'app.js', 'crew.js', 'funk.js', 'anruf.js', 'radio.js', 'ziele.js', 'treffen.js', 'funk-tor.js', 'vendor/gtcrn.js', 'vendor/gtcrn.wasm', 'karte.js', 'orte.js', 'navi.js', 'vendor/overpass.css', 'vendor/protomaps-leaflet.js', 'vendor/leaflet.js', 'vendor/leaflet.css', 'vendor/mgrs.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(C).then(c => c.addAll(F)).then(() => skipWaiting())));
 /* Kartendaten: immer frisch holen, ohne Netz aus dem Speicher. Schlüssel ohne Datenversion, höchstens 3000 Stücke. */
 const K = 'karte-1';

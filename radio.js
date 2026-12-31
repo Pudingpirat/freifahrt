@@ -22,9 +22,9 @@ function radioAn(r, von = null) {
     if (navigator.mediaSession) { navigator.mediaSession.metadata = new MediaMetadata({title: r.n, artist: 'Radio'}); try { navigator.mediaSession.setActionHandler('stop', () => radioAus()); navigator.mediaSession.setActionHandler('pause', () => radioAus()); } catch {} }
     if (!von) { S.radio = [{n: r.n, u: r.u}, ...(S.radio || []).filter(x => x.u !== r.u)].slice(0, 6); save(); }
   }
-  if (!von) radioSag(); radioZeig();
+  dienst(); if (!von) radioSag(); radioZeig();
 }
-function radioAus(still) { const war = Ra.an; if (!war) return; Ra.nr++; Ra.an = null; if (Ra.ton) { Ra.ton.onerror = Ra.ton.onended = null; Ra.ton.pause(); Ra.ton.removeAttribute('src'); Ra.ton.load(); } if (war.von) Ra.weg = war.u; else if (!still) radioSag(); radioZeig(); }
+function radioAus(still) { const war = Ra.an; if (!war) return; Ra.nr++; Ra.an = null; dienst(); if (Ra.ton) { Ra.ton.onerror = Ra.ton.onended = null; Ra.ton.pause(); Ra.ton.removeAttribute('src'); Ra.ton.load(); } if (war.von) Ra.weg = war.u; else if (!still) radioSag(); radioZeig(); }
 const meinRadio = () => Ra.an && !Ra.an.von ? {n: Ra.an.n, u: Ra.an.u} : null, radioSag = () => { if (F && !PREVIEW) funkSag(F, {t: 'radio', radio: meinRadio()}); };
 /* Nachricht aus dem Funk: neu gewählt (direkt) oder regelmäßiger Stand (für Nachzügler) */
 function radioHoer(id, r, direkt) {

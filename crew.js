@@ -24,7 +24,7 @@ async function token() {
 }
 const db = async (pfad, o) => ruf('/rest/v1/' + pfad, o, await token());
 const fn = (name, body) => db('rpc/' + name, {body});
-function raus() { funkAus(); klingelAus(); C = leer(); crewZahl(); kv('sitzung', null); crewKarte([]); liveZeig(); if (view === 'crew') vCrew(); }
+function raus() { funkAus(); klingelAus(); C = leer(); dienst(); crewZahl(); kv('sitzung', null); crewKarte([]); liveZeig(); if (view === 'crew') vCrew(); }
 /* Knopf sperren, Fehler freundlich melden */
 async function tu(b, f) { if (PREVIEW) return toast('Das geht nur in der echten App. Hier siehst du Beispiele.'); if (b?.disabled) return; if (b) b.disabled = true; try { return await f(); } catch (e) { toast(e.message); } finally { if (b) b.disabled = false; } }
 
@@ -137,8 +137,8 @@ const CREWDO = {
   crewkick: (d, b) => { if (!sicher(b, 'Wirklich?')) return; tu(b, async () => { await db(`mitglieder?crew=eq.${d.k}&wer=eq.${d.id}`, {method: 'DELETE'}); await crewLaden(); }); },
   teilen: (d, b) => { if (!PREVIEW && !C.sitz) { sheet.close(); location.hash = 'crew'; return toast('Zum Teilen brauchst du ein Konto.'); } const a = cur; tu(b, async () => { if (!C.da) await crewLaden(); if (!C.ich) throw Error('Öffne zuerst den Reiter „Crew“.'); if (C.geteilt[a.id]) { await zurueck(a.id); toast('Wird nicht mehr geteilt.'); } else await teile(a); if (b.isConnected) b.outerHTML = teilKnopf(a); crewLaden(); }); },
   livean: () => open(`${head('Live-Standort')}${C.bis > Date.now() ? '<p>Deine Freunde und deine Crew sehen gerade, wo du bist.</p><div><button class="go" data-do="liveaus">Jetzt beenden</button></div>' : `<p>Freunde und Crew sehen deinen Standort auf ihrer Karte. Er hört von allein auf.</p><div class="row">${[1, 4, 8].map(h => `<button class="go" data-do="livestart" data-k="${h}">${h} ${h === 1 ? 'Stunde' : 'Stunden'}</button>`).join('')}</div>`}<p class="mute">${S.schutz ? '300 Meter um Zuhause und Arbeit wird nichts gesendet.' : ''} ${NATIV ? 'Mit ausgeschaltetem Bildschirm wird nur gesendet, solange du aufzeichnest oder navigierst.' : 'Gesendet wird nur, solange die App offen ist.'}</p>`),
-  livestart: (d, b) => tu(b, async () => { C.bis = Date.now() + d.k * 3600000; merken(); liveT = 0; S.loc = true; save(); if (gid == null) gpsOn(); sheet.close(); vCrew(); toast('Live-Standort ist an.'); await liveSenden(); }),
-  liveaus: (d, b) => tu(b, async () => { C.bis = 0; merken(); sheet.close(); vCrew(); await liveWeg(); toast('Live-Standort ist aus.'); }),
+  livestart: (d, b) => tu(b, async () => { C.bis = Date.now() + d.k * 3600000; merken(); liveT = 0; S.loc = true; save(); if (gid == null) gpsOn(); dienst(); sheet.close(); vCrew(); toast('Live-Standort ist an.'); await liveSenden(); }),
+  liveaus: (d, b) => tu(b, async () => { C.bis = 0; merken(); dienst(); sheet.close(); vCrew(); await liveWeg(); toast('Live-Standort ist aus.'); }),
   livezu: d => { const l = liveVon(d.id); if (!l) return; if (sheet.open) sheet.close(); follow = false; location.hash = 'karte'; setTimeout(() => map.setView([l.la, l.lo], Math.max(map.getZoom(), near())), 60); },
   abmelden: (d, b) => tu(b, async () => { if (C.bis > Date.now()) await liveWeg(); const t = await token(); await ruf('/auth/v1/logout?scope=local', {method: 'POST'}, t).catch(() => {}); raus(); toast('Abgemeldet.'); }),
   kontoweg: (d, b) => { if (!sicher(b, 'Wirklich endgültig löschen?')) return; tu(b, async () => { await fn('konto_loeschen', {}); raus(); toast('Konto und alles Geteilte sind gelöscht. Deine Fahrten auf dem Handy bleiben.'); }); }
@@ -162,5 +162,5 @@ function crewDemo() {
     feed: [f('1', 'm', 'motorrad', 'Passrunde vor dem Frühstück', 2.2, 7, 51200, 3720, 0), f('2', 'j', 'rad', 'Einmal um die Talsperre', 8.8, 3, 22400, 3900, 1), f('3', 'm', 'auto', 'Nach Hause, aber lang', 6.6, 6, 43800, 2900, 3)], likes: [{fahrt: '1', wer: 'j'}, {fahrt: '1', wer: 'ich'}, {fahrt: '2', wer: 'm'}], live: [{wer: 'm', la: 51.703, lo: 10.5803, stand: heute, bis: new Date(Date.now() + 36e5).toISOString()}]});
   C.ich = C.leute.ich;
 }
-async function crewStart() { if (PREVIEW) { crewDemo(); crewZahl(); funkZeig(); return liveZeig(); } const s = await tx('kv', 'readonly', k => k.get('sitzung')).catch(() => null); if (s?.neu) { C.sitz = s; C.bis = s.bis || 0; crewLaden(); if (view === 'crew') vCrew(); } }
+async function crewStart() { if (PREVIEW) { crewDemo(); crewZahl(); funkZeig(); return liveZeig(); } const s = await tx('kv', 'readonly', k => k.get('sitzung')).catch(() => null); if (s?.neu) { C.sitz = s; C.bis = s.bis || 0; if (liveAn()) { gpsOn(); dienst(); } crewLaden(); if (view === 'crew') vCrew(); } }
 addEventListener('online', () => { if (C.sitz && !PREVIEW) crewLaden(); });
