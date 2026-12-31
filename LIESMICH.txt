@@ -1,4 +1,4 @@
-Freifahrt v22
+Freifahrt v23
 
 Damit GPS am Handy funktioniert, muss die App über eine https-Adresse laufen.
 Ein Doppelklick auf index.html reicht dafür nicht.
@@ -59,5 +59,9 @@ Fremde Programme: jsQR 1.4.0 (Apache-2.0), qrcode-generator 2.0.4 (MIT).
 Neu in v22: Sport-Karte und Höhen
 Bei Rad, Wandern und Laufen hebt die Karte Wege hervor und zeigt Relief und Höhenlinien. Schalter: Ebenen-Knopf > Anzeigen.
 Geplante Routen zeigen Anstieg, Abstieg und ein Höhenprofil. Die Zeit rechnet die Höhenmeter mit ein.
-Ohne Netz: Ebenen-Knopf > Offline > Gebiet mit Höhen. Das Deutschland-Paket enthält keine Höhen.
+Ohne Netz: Ebenen-Knopf > Offline > Gebiet mit Höhen.
 Höhendaten: Mapterhorn, mapterhorn.com/attribution. Offizielle Wanderrouten stehen nicht in den Kartendaten.
+
+Neu in v23: Höhen im Deutschland-Paket, Wanderrouten
+Die Höhen kommen als eigene Blöcke dazu (106 MB), die Karte muss nicht neu geladen werden. Raster etwa 24 m, näher dran mit Internet 12 m.
+Wohin? > Wanderrouten und Komoot: Tour bei Komoot suchen, dort als GPX speichern, hier öffnen und ablaufen. Geht mit GPX-Dateien von jeder Seite.

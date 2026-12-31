@@ -21,6 +21,8 @@ function hoeheFrage(d) {
   const id = ++He.nr, p = werkHolen().then(w => d.stop ? Promise.reject(Error('weg')) : w ? new Promise((ok, no) => { He.offen.set(id, [ok, no]); w.postMessage({...d, id}); }) : HoeheWerk[d.art](d));
   p.id = id; p.weg = () => { d.stop = 1; if (He.offen.delete(id)) He.w.then(w => w?.postMessage({weg: id})); }; return p;
 }
+/* Höhen-Paket geladen oder gelöscht */
+function hoeheNeu() { if (He.w) He.w.then(w => w ? w.postMessage({neu: 1}) : HoeheWerk.neu()); map._hs = null; }
 const hoehenAn = async P => (await hoeheFrage({art: 'punkte', P})).H;
 /* ---------- Ebene ---------- */
 const HoeheLage = L.GridLayer.extend({

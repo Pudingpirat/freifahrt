@@ -60,18 +60,20 @@ if (!PFRAME) {
   };
 }
 /* ---------- Laden und Verwalten ---------- */
-const pkMb = b => nf(b / 1e6) + ' MB', pkMitte = n => { const [x, y] = n.split('_').map(Number); return zuLL((x + .5) * 64 * 4096, (y + .5) * 64 * 4096); };
+const pkMb = b => nf(b / 1e6) + ' MB', pkOrt = n => n.replace('h', '').split('_').map(Number);
 /* Abstand vom Standort zur Blockfläche in Metern */
-const pkWeit = n => { const [x, y] = n.split('_').map(Number), [la, lo] = mitte(), B = 64 * 4096, p = zuLL(Math.max(x * B, Math.min((x + 1) * B, zuX(lo))), Math.max(y * B, Math.min((y + 1) * B, zuY(la)))); return dist([la, lo], p); };
-async function pkStand() { const r = await fetch(PURL + 'stand.json', {cache: 'no-store', signal: AbortSignal.timeout(12000)}); if (!r.ok) throw Error('Die Kartenpakete sind gerade nicht erreichbar.'); const d = await r.json(); if (!Array.isArray(d.b)) throw Error('Die Kartenpakete sind gerade nicht erreichbar.'); return Pk.stand = d; }
-const pkWahl = nah => Pk.stand.b.filter(([n]) => !nah || pkWeit(n) < 1e5), pkOffen = L => L.filter(([n]) => Pk.da.get(n)?.v !== Pk.stand.v);
+const pkWeit = n => { const [x, y] = pkOrt(n), [la, lo] = mitte(), B = 64 * 4096, p = zuLL(Math.max(x * B, Math.min((x + 1) * B, zuX(lo))), Math.max(y * B, Math.min((y + 1) * B, zuY(la)))); return dist([la, lo], p); };
+async function pkStand() { const r = await fetch(PURL + 'stand.json', {cache: 'no-store', signal: AbortSignal.timeout(12000)}); if (!r.ok) throw Error('Die Kartenpakete sind gerade nicht erreichbar.'); const d = await r.json(); if (!Array.isArray(d.b)) throw Error('Die Kartenpakete sind gerade nicht erreichbar.'); 
+  /* Höhen liegen in eigenen Blöcken h<x>_<y> mit eigenem Stand. Eintrag = [Name, Größe, Prüfsumme, Stand] */
+  const h = await fetch(PURL + 'hoehe.json', {cache: 'no-store', signal: AbortSignal.timeout(12000)}).then(r => r.ok ? r.json() : null).catch(() => null); d.b = [...d.b.map(b => [...b.slice(0, 3), d.v]), ...(Array.isArray(h?.b) ? h.b.map(b => [...b.slice(0, 3), h.v]) : [])]; return Pk.stand = d; }
+const pkWahl = nah => Pk.stand.b.filter(([n]) => !nah || pkWeit(n) < 1e5), pkOffen = L => L.filter(b => Pk.da.get(b[0])?.v !== b[3]), pkNurH = L => L.length && L.every(b => b[0][0] === 'h');
 const pkGroesse = L => L.reduce((s, b) => s + b[1], 0), pkHat = () => [...Pk.da.values()].reduce((s, e) => s + e.b.size, 0);
 function pkZeig() {
   const e = $('#pk'); if (!e) return; const l = Pk.laeuft, hat = pkHat();
   if (l) { if (!$('#pkb')) e.innerHTML = '<p id="pkt" role="status"></p><div class="bar"><i id="pkb"></i></div><p class="mute">Lass die App offen, bis alles geladen ist. Abbrechen ist kein Problem, es geht später dort weiter.</p><div><button data-do="pkstop">Anhalten</button></div>'; $('#pkb').style.width = l.by / l.ges * 100 + '%'; $('#pkt').textContent = `${pkMb(l.by)} von ${pkMb(l.ges)} geladen`; return; }
   if (!Pk.stand) { e.innerHTML = `<p>${hat ? pkMb(hat) + ' gespeichert. ' : ''}${Pk.fehler ? esc(Pk.fehler) : 'Einen Moment …'}</p>`; return; }
-  const alle = pkWahl(false), nah = pkWahl(true), oa = pkOffen(alle), on = pkOffen(nah), alt = [...Pk.da.values()].some(x => x.v !== Pk.stand.v);
-  e.innerHTML = !oa.length ? `<p><b>Deutschland ist komplett gespeichert</b> (${pkMb(hat)}). Karte, Suche und Navigation gehen überall ohne Internet.</p>` : `<p>${hat ? `<b>${pkMb(hat)} gespeichert.</b> ${alt ? 'Es gibt neuere Karten.' : 'Es fehlt noch etwas.'}` : 'Einmal im WLAN laden, dann gehen Karte, Suche und Navigation ohne Internet.'}</p><button class="go" data-do="pkladen" data-k="alles">Ganz Deutschland, ${pkMb(pkGroesse(oa))}</button>${on.length && on.length < oa.length ? `<button data-do="pkladen" data-k="nah">Nur etwa 100 km um ${me ? 'mich' : 'die Kartenmitte'}, ${pkMb(pkGroesse(on))}</button>` : ''}`;
+  const alle = pkWahl(false), nah = pkWahl(true), oa = pkOffen(alle), on = pkOffen(nah), alt = Pk.stand.b.some(b => Pk.da.has(b[0]) && Pk.da.get(b[0]).v !== b[3]);
+  e.innerHTML = !oa.length ? `<p><b>Deutschland ist komplett gespeichert</b> (${pkMb(hat)}). Karte, Suche, Navigation und Höhen gehen überall ohne Internet.</p>` : `<p>${hat ? `<b>${pkMb(hat)} gespeichert.</b> ${pkNurH(oa) ? 'Neu dazu: Höhen für Relief, Höhenlinien und Höhenprofil.' : alt ? 'Es gibt neuere Karten.' : 'Es fehlt noch etwas.'}` : 'Einmal im WLAN laden, dann gehen Karte, Suche, Navigation und Höhen ohne Internet.'}</p><button class="go" data-do="pkladen" data-k="alles">${pkNurH(oa) ? 'Höhen laden' : 'Ganz Deutschland'}, ${pkMb(pkGroesse(oa))}</button>${on.length && on.length < oa.length ? `<button data-do="pkladen" data-k="nah">Nur etwa 100 km um ${me ? 'mich' : 'die Kartenmitte'}, ${pkMb(pkGroesse(on))}</button>` : ''}`;
   if (hat) e.innerHTML += '<div><button class="txt" data-do="pkweg" style="padding-left:0">Deutschland-Karte löschen</button></div>';
 }
 async function pkOeffnen() { pkZeig(); if (Pk.laeuft) return; try { await Pk.bereit; await pkStand(); Pk.fehler = ''; } catch (e) { Pk.fehler = navigator.onLine ? 'Die Kartenpakete sind gerade nicht erreichbar.' : 'Zum Laden brauchst du Internet.'; } pkZeig(); }
@@ -80,8 +82,8 @@ async function pkLaden(k, auto = false) {
   if (!Pk.stand) try { await pkStand(); } catch { return toast('Die Kartenpakete sind gerade nicht erreichbar.'); }
   const J = pkOffen(pkWahl(k === 'nah')).sort((a, b) => pkWeit(a[0]) - pkWeit(b[0])), ges = pkGroesse(J); if (!J.length) return pkZeig();
   const frei = await navigator.storage?.estimate?.().then(e => e.quota - e.usage, () => null); if (frei && frei < ges * 1.05) return toast(`Zu wenig Speicher: ${pkMb(ges)} gebraucht, ${pkMb(frei)} frei.`);
-  const l = Pk.laeuft = {ges, auto, by: 0, ab: new AbortController()}, v = Pk.stand.v; S.paket = k; S.pkAus = 0; save(); let schloss = null; if (NATIV) NATIV.wach(true); else try { schloss = await navigator.wakeLock?.request('screen'); } catch {} pkZeig();
-  let i = 0, bad = ''; const einer = async () => { while (i < J.length && !l.ab.signal.aborted && !bad) { const [n, by, sum] = J[i++]; let war = 0;
+  const l = Pk.laeuft = {ges, auto, by: 0, ab: new AbortController()}; S.paket = k; S.pkAus = 0; save(); let schloss = null; if (NATIV) NATIV.wach(true); else try { schloss = await navigator.wakeLock?.request('screen'); } catch {} pkZeig();
+  let i = 0, bad = ''; const einer = async () => { while (i < J.length && !l.ab.signal.aborted && !bad) { const [n, by, sum, v] = J[i++]; let war = 0;
     for (let ver = 0; ; ver++) try {
       war = 0; const r = await fetch(`${PURL}${n}.bin?v=${v}`, {cache: 'no-store', signal: l.ab.signal}); if (!r.ok) throw Error('HTTP ' + r.status);
       const T = [], q = r.body.getReader(); for (;;) { const {done, value} = await q.read(); if (done) break; T.push(value); war += value.length; l.by += value.length; if (Date.now() - (l.t || 0) > 200) { l.t = Date.now(); pkZeig(); } }
@@ -91,19 +93,19 @@ async function pkLaden(k, auto = false) {
     } catch (e) { l.by -= war; if (l.ab.signal.aborted) return; if (ver > 3) { bad ||= 'Die Verbindung ist abgebrochen. Beim nächsten Mal geht es dort weiter.'; return; } await new Promise(r => setTimeout(r, 1500 * 2 ** ver)); } } };
   strassenHolen().catch(() => {}); await Promise.all([einer(), einer(), einer()]);
   Pk.laeuft = null; if (NATIV) NATIV.wach(!!N); else if (!N && !R) schloss?.release?.(); if (!bad && !l.ab.signal.aborted) { S.paket = ''; if (k === 'nah') S.pkAus = 1; save(); }
-  toast(bad || (l.ab.signal.aborted ? 'Angehalten. Das Geladene bleibt gespeichert.' : 'Fertig. Karte, Suche und Navigation gehen dort jetzt ohne Internet.')); pkZeig(); recolor();
+  toast(bad || (l.ab.signal.aborted ? 'Angehalten. Das Geladene bleibt gespeichert.' : 'Fertig. Karte, Suche und Navigation gehen dort jetzt ohne Internet.')); pkZeig(); hoeheNeu(); recolor();
 }
 /* Deutschland gehört zum Standard: Im WLAN lädt es von allein. iPhones verraten nicht, ob WLAN an ist, dort fragt die App einmal am Tag. */
 const pkNetz = () => { const c = navigator.connection; return !c?.type || ['unknown', 'other', 'mixed'].includes(c.type) ? '' : c.saveData || !['wifi', 'ethernet'].includes(c.type) ? 'mobil' : 'wlan'; };
 async function pkStart() {
   await Pk.bereit; if (PREVIEW || PFRAME || !Pk.db || !self.DecompressionStream || S.pkAus || R || N || Pk.laeuft || !navigator.onLine || document.hidden) return; const netz = pkNetz(); if (netz === 'mobil') return; if (Pk.da.size) strassenHolen().catch(() => {});
   try { await pkStand(); } catch { return; } const k = S.paket || 'alles', fehlt = pkWahl(k === 'nah').filter(([n]) => !Pk.da.has(n)); if (!fehlt.length || R || N || Pk.laeuft) return;
-  if (netz === 'wlan') { toast('Du bist im WLAN: Die Deutschland-Karte wird geladen.', 'Ansehen', () => layers('geb')); return pkLaden(k, true); }
+  if (netz === 'wlan') { toast(pkNurH(fehlt) ? 'Du bist im WLAN: Die Höhen für Deutschland werden geladen.' : 'Du bist im WLAN: Die Deutschland-Karte wird geladen.', 'Ansehen', () => layers('geb')); return pkLaden(k, true); }
   if (Date.now() - (S.pkFrag || 0) < 20 * 36e5 || sheet.open || view !== 'karte') return; S.pkFrag = Date.now(); save();
-  open(`${head('Karte für ganz Deutschland')}<p>Damit Karte, Suche und Navigation auch ohne Netz gehen, ${Pk.da.size ? 'fehlen noch' : 'lädt Freifahrt einmal'} <b>${pkMb(pkGroesse(fehlt))}</b>. Bist du gerade im WLAN?</p><button class="go" style="min-height:56px" data-do="pkja" data-k="${k}">Ja, jetzt laden</button><button data-do="close">Später im WLAN</button><div><button class="txt" style="padding-left:0" data-do="pknie">Nicht mehr fragen</button></div>`);
+  open(`${head(pkNurH(fehlt) ? 'Höhen für ganz Deutschland' : 'Karte für ganz Deutschland')}<p>Damit ${pkNurH(fehlt) ? 'Relief, Höhenlinien und Höhenprofil' : 'Karte, Suche, Navigation und Höhen'} auch ohne Netz gehen, ${Pk.da.size ? 'fehlen noch' : 'lädt Freifahrt einmal'} <b>${pkMb(pkGroesse(fehlt))}</b>. Bist du gerade im WLAN?</p><button class="go" style="min-height:56px" data-do="pkja" data-k="${k}">Ja, jetzt laden</button><button data-do="close">Später im WLAN</button><div><button class="txt" style="padding-left:0" data-do="pknie">Nicht mehr fragen</button></div>`);
 }
 if (!PFRAME) {
   navigator.connection?.addEventListener?.('change', () => { if (pkNetz() === 'mobil' && Pk.laeuft?.auto) Pk.laeuft.ab.abort(); else if (pkNetz() === 'wlan') setTimeout(pkStart, 2000); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden && Pk.stand && pkNetz() === 'wlan') setTimeout(pkStart, 2000); });
 }
-Object.assign(CREWDO, {pkladen: d => pkLaden(d.k), pkja: d => { layers('geb'); pkLaden(d.k); }, pknie: () => { S.pkAus = 1; save(); sheet.close(); toast('Okay. Du findest es im Ebenen-Knopf unter „Offline“.'); }, pkstop: () => { S.pkAus = 1; save(); Pk.laeuft?.ab.abort(); }, pkweg: async (d, b) => { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Wirklich löschen?'; return; } await pkOp('readwrite', s => s.clear()); Pk.da.clear(); Fe.blob = Fe.netz = null; Pk.gr.clear(); S.paket = ''; S.pkAus = 1; save(); pkZeig(); recolor(); toast('Deutschland-Karte gelöscht.'); }});
+Object.assign(CREWDO, {pkladen: d => pkLaden(d.k), pkja: d => { layers('geb'); pkLaden(d.k); }, pknie: () => { S.pkAus = 1; save(); sheet.close(); toast('Okay. Du findest es im Ebenen-Knopf unter „Offline“.'); }, pkstop: () => { S.pkAus = 1; save(); Pk.laeuft?.ab.abort(); }, pkweg: async (d, b) => { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Wirklich löschen?'; return; } await pkOp('readwrite', s => s.clear()); Pk.da.clear(); Fe.blob = Fe.netz = null; Pk.gr.clear(); S.paket = ''; S.pkAus = 1; save(); pkZeig(); hoeheNeu(); recolor(); toast('Deutschland-Karte gelöscht.'); }});

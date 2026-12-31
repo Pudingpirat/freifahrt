@@ -118,5 +118,5 @@ async function routeFertig(P, zeit, art, nach, url, fehlt) {
   const namen = async (von, bis) => { const O = schritte.slice(von, bis).filter(s => !s.text); for (let i = 0; i < O.length; i += 6) await Promise.all(O.slice(i, i + 6).map(text)); };
   schritte.push({d: ges, w: 0, text: 'Ziel erreicht', ziel: true});
   await namen(0, Pk.da.size > 5 ? 400 : 15);
-  return {pts, cum, bau, namen, laenge: ges, zeit: zeit * (art === 'motor' ? 1.2 : 1), schritte, via: [], start: await strasse(Math.min(30, ges / 2)), art, nach, fehlt};
+  return {pts, cum, bau, namen, text, laenge: ges, zeit: zeit * (art === 'motor' ? 1.2 : 1), schritte, via: [], start: await strasse(Math.min(30, ges / 2)), art, nach, fehlt};
 }
