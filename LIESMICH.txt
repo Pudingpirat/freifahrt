@@ -1,0 +1,39 @@
+Freifahrt v15
+
+Damit GPS am Handy funktioniert, muss die App über eine https-Adresse laufen.
+Ein Doppelklick auf index.html reicht dafür nicht.
+
+Mit GitHub Pages (kostenlos):
+1. Neues öffentliches Repository anlegen und den Inhalt dieses Ordners hochladen.
+2. Settings > Pages > Branch "main", Ordner "/ (root)" > Save.
+3. Die angezeigte Adresse am Handy öffnen und den Standort erlauben.
+4. iPhone (Safari): Teilen > Zum Home-Bildschirm. Android (Chrome): Menü > App installieren.
+
+Der Code ist dann öffentlich, deine Fahrten nicht: Sie bleiben auf dem Handy.
+Für den Kartenhintergrund fragt die App Kartenbilder bei OpenFreeMap, EOX oder OpenStreetMap ab,
+der Dienst sieht dabei den ungefähren Kartenausschnitt.
+Erst wenn du auf "Google Maps" oder "Apple Karten" tippst, gehen die Punkte an diese Dienste.
+
+Eigene Karte: Die Stile stehen in karte.js unter STILE, Farben und Straßenbreiten kannst du dort ändern.
+Die Rohdaten kommen kostenlos und ohne Schlüssel von OpenFreeMap (OpenStreetMap).
+
+Suche und Navigation rechnen auf dem Handy. Mit "Offline-Gebiete" (Ebenen-Knopf) geht beides ohne Internet.
+Der Planer kennt keine Abbiegeverbote, Sperrungen oder Staus.
+
+Satellit: Bilder von EOX (Sentinel-2 cloudless 2020, CC BY-NC-SA 4.0), nur für nicht kommerzielle Nutzung.
+
+Google Maps als Karte in der App (freiwillig):
+1. Auf console.cloud.google.com ein Projekt mit Rechnungskonto anlegen.
+2. "Map Tiles API" aktivieren und einen API-Schlüssel erstellen.
+3. Den Schlüssel auf deine App-Adresse (Website-Beschränkung) und auf die Map Tiles API begrenzen.
+4. Unbedingt Kontingent und Budget-Alarm setzen, denn oberhalb der Freimenge kostet es Geld.
+5. In der App: Ebenen-Knopf > Google Maps freischalten > Schlüssel eintragen.
+Schreib den Schlüssel nie in den Code, das Repository ist öffentlich.
+
+Standort: Die App nutzt den genauesten Modus deines Handys und zeigt Militärkoordinaten (MGRS).
+Das verschlüsselte Militärsignal selbst können nur Militärempfänger lesen.
+
+In der Web-App muss der Bildschirm beim Aufzeichnen an bleiben. Die Android-App (APK) läuft im Hintergrund weiter.
+
+Freunde und Crew (ab v9)
+Der Reiter „Crew“ nutzt einen Supabase-Server. Ohne Konto wird nichts gesendet. Einrichtung: datenbank-v1.sql im SQL Editor ausführen und „Confirm email“ ausschalten.

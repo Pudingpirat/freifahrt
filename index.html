@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8">
+<title>Freifahrt</title>
+<meta name="claude:search" content="Freifahrt, eine deutschsprachige App zum Aufzeichnen von Autofahrten, Motorradtouren, Radfahrten und Läufen. Eine selbst gezeichnete Karte (Tag und Nacht) oder Satellit zeigt den eigenen Standort, ihr Nebel wird entlang der gefahrenen Strecke freigelegt; umschaltbar auf Google Maps mit eigenem Schlüssel; dazu Fahrtenliste, Segmente, Garage, Wochenziel und Abzeichen. Petrolfarbener Nebel über der Karte, rote Route. Punkte auf der Karte zeigen MGRS-Militärkoordinaten . Supermärkte, Tankstellen und andere Orte sind antippbar, mit eigenem Offline-Routenplaner und Ansage. Ähnlich wie Strava und eine Auto-Community-App, GPS-Tracker, Fahrtenbuch.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0f3f45">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="vendor/overpass.css">
+<link rel="stylesheet" href="vendor/leaflet.css"><link rel="stylesheet" href="app.css">
+</head><body>
+<main>
+<section id="v-karte"><div id="map" aria-label="Karte der freigelegten Strecken"></div>
+ <header id="fog"><h1 class="vh">Freifahrt</h1><button data-do="coord" id="coord"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="10.500" cy="10.500" r="6.500"/><path d="M15.500 15.500L21 21"/></svg>Wohin?</button><p id="fogstat"></p></header>
+ <div id="navi" hidden></div>
+ <div id="unten">
+ <button id="funkb" class="round" data-do="funk" aria-label="Funk und Musik"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.500 11.500a6.500 6.500 0 0013 0M12 18v3"/></svg></button>
+ <button id="locate" class="round" aria-label="Mein Standort"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button>
+ <button id="layers" class="round" data-do="layers" aria-label="Kartenansicht wählen"><svg viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5zM3 12.500l9 5 9-5M3 17l9 5 9-5"/></svg></button>
+ <div id="musikbar" hidden></div><div id="funkbar" hidden></div><div id="rec"></div></div></section>
+<section id="v-fahrten" class="page" hidden></section>
+<section id="v-crew" class="page" hidden></section>
+<section id="v-garage" class="page" hidden></section>
+<section id="v-ich" class="page" hidden></section>
+</main>
+<nav>
+<a href="#karte"><svg viewBox="0 0 24 24"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15M15 6v15"/></svg>Karte</a>
+<a href="#fahrten"><svg viewBox="0 0 24 24"><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="5" r="2.5"/><path d="M8.500 19H15a3.500 3.500 0 000-7H9a3.500 3.500 0 010-7h6.500"/></svg>Fahrten</a>
+<a href="#crew"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.500"/><path d="M2.500 20c0-4 3-6 6.500-6s6.500 2 6.500 6M15.500 5a3.500 3.500 0 010 6.500M18 14.500c2.200.8 3.500 2.700 3.500 5.500"/></svg>Crew</a>
+<a href="#garage"><svg viewBox="0 0 24 24"><path d="M3 17v-5l2.500-6h13L21 12v5zM3 12h18M5 17v2.500M19 17v2.500M7 14.500h2M15 14.500h2"/></svg>Garage</a>
+<a href="#ich"><svg viewBox="0 0 24 24"><path d="M4 21v-8M10 21V4M16 21v-6M21 21H2"/></svg>Statistik</a>
+</nav>
+<div id="gross" hidden></div>
+<dialog id="anruf" aria-label="Anruf"></dialog>
+<dialog id="sheet"><div id="body"></div></dialog>
+<div id="toast" role="status"></div>
+<script src="vendor/leaflet.js"></script><script src="vendor/mgrs.js"></script><script src="vendor/protomaps-leaflet.js"></script><script src="orte.js"></script><script src="navi.js"></script><script src="karte.js"></script><script src="crew.js"></script><script src="funk.js"></script><script src="anruf.js"></script><script src="radio.js"></script><script src="ziele.js"></script><script src="treffen.js"></script><script src="app.js"></script>
+</body></html>
