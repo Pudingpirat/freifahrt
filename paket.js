@@ -75,12 +75,12 @@ function pkZeig() {
   if (hat) e.innerHTML += '<div><button class="txt" data-do="pkweg" style="padding-left:0">Deutschland-Karte löschen</button></div>';
 }
 async function pkOeffnen() { pkZeig(); if (Pk.laeuft) return; try { await Pk.bereit; await pkStand(); Pk.fehler = ''; } catch (e) { Pk.fehler = navigator.onLine ? 'Die Kartenpakete sind gerade nicht erreichbar.' : 'Zum Laden brauchst du Internet.'; } pkZeig(); }
-async function pkLaden(k) {
+async function pkLaden(k, auto = false) {
   if (Pk.laeuft) return; if (!Pk.db || !self.DecompressionStream) return toast('Dieser Browser kann keine Kartenpakete speichern. Bitte aktualisiere dein Handy.');
   if (!Pk.stand) try { await pkStand(); } catch { return toast('Die Kartenpakete sind gerade nicht erreichbar.'); }
   const J = pkOffen(pkWahl(k === 'nah')).sort((a, b) => pkWeit(a[0]) - pkWeit(b[0])), ges = pkGroesse(J); if (!J.length) return pkZeig();
   const frei = await navigator.storage?.estimate?.().then(e => e.quota - e.usage, () => null); if (frei && frei < ges * 1.05) return toast(`Zu wenig Speicher: ${pkMb(ges)} gebraucht, ${pkMb(frei)} frei.`);
-  const l = Pk.laeuft = {ges, by: 0, ab: new AbortController()}, v = Pk.stand.v; S.paket = k; save(); let schloss = null; if (NATIV) NATIV.wach(true); else try { schloss = await navigator.wakeLock?.request('screen'); } catch {} pkZeig();
+  const l = Pk.laeuft = {ges, auto, by: 0, ab: new AbortController()}, v = Pk.stand.v; S.paket = k; S.pkAus = 0; save(); let schloss = null; if (NATIV) NATIV.wach(true); else try { schloss = await navigator.wakeLock?.request('screen'); } catch {} pkZeig();
   let i = 0, bad = ''; const einer = async () => { while (i < J.length && !l.ab.signal.aborted && !bad) { const [n, by, sum] = J[i++]; let war = 0;
     for (let ver = 0; ; ver++) try {
       war = 0; const r = await fetch(`${PURL}${n}.bin?v=${v}`, {cache: 'no-store', signal: l.ab.signal}); if (!r.ok) throw Error('HTTP ' + r.status);
@@ -90,12 +90,20 @@ async function pkLaden(k) {
       Pk.da.set(n, {v, b: (await pkOp('readonly', s => s.get(n))).b}); for (const g of [...Pk.gr.keys()]) if (g.startsWith(n + ':')) Pk.gr.delete(g); break;
     } catch (e) { l.by -= war; if (l.ab.signal.aborted) return; if (ver > 3) { bad ||= 'Die Verbindung ist abgebrochen. Beim nächsten Mal geht es dort weiter.'; return; } await new Promise(r => setTimeout(r, 1500 * 2 ** ver)); } } };
   await Promise.all([einer(), einer(), einer()]);
-  Pk.laeuft = null; if (NATIV) NATIV.wach(!!N); else if (!N && !R) schloss?.release?.(); if (!bad && !l.ab.signal.aborted) { S.paket = ''; save(); }
+  Pk.laeuft = null; if (NATIV) NATIV.wach(!!N); else if (!N && !R) schloss?.release?.(); if (!bad && !l.ab.signal.aborted) { S.paket = ''; if (k === 'nah') S.pkAus = 1; save(); }
   toast(bad || (l.ab.signal.aborted ? 'Angehalten. Das Geladene bleibt gespeichert.' : 'Fertig. Karte, Suche und Navigation gehen dort jetzt ohne Internet.')); pkZeig(); recolor();
 }
-/* Beim Start einmal darauf hinweisen oder Angefangenes fortsetzen lassen */
+/* Deutschland gehört zum Standard: Im WLAN lädt es von allein. iPhones verraten nicht, ob WLAN an ist, dort fragt die App einmal am Tag. */
+const pkNetz = () => { const c = navigator.connection; return !c?.type || ['unknown', 'other', 'mixed'].includes(c.type) ? '' : c.saveData || !['wifi', 'ethernet'].includes(c.type) ? 'mobil' : 'wlan'; };
 async function pkStart() {
-  await Pk.bereit; if (PFRAME || !Pk.db || R || !navigator.onLine) return; if (S.paket) return toast('Die Deutschland-Karte ist noch nicht fertig geladen.', 'Weiter laden', () => { layers('geb'); pkLaden(S.paket); });
-  if (!Pk.da.size && !S.pkTipp && acts.length + C.crews.length + S.fav.length) { S.pkTipp = 1; save(); toast('Neu: Du kannst ganz Deutschland offline speichern.', 'Ansehen', () => layers('geb')); }
+  await Pk.bereit; if (PREVIEW || PFRAME || !Pk.db || !self.DecompressionStream || S.pkAus || R || N || Pk.laeuft || !navigator.onLine || document.hidden) return; const netz = pkNetz(); if (netz === 'mobil') return;
+  try { await pkStand(); } catch { return; } const k = S.paket || 'alles', fehlt = pkWahl(k === 'nah').filter(([n]) => !Pk.da.has(n)); if (!fehlt.length || R || N || Pk.laeuft) return;
+  if (netz === 'wlan') { toast('Du bist im WLAN: Die Deutschland-Karte wird geladen.', 'Ansehen', () => layers('geb')); return pkLaden(k, true); }
+  if (Date.now() - (S.pkFrag || 0) < 20 * 36e5 || sheet.open || view !== 'karte') return; S.pkFrag = Date.now(); save();
+  open(`${head('Karte für ganz Deutschland')}<p>Damit Karte, Suche und Navigation auch ohne Netz gehen, ${Pk.da.size ? 'fehlen noch' : 'lädt Freifahrt einmal'} <b>${pkMb(pkGroesse(fehlt))}</b>. Bist du gerade im WLAN?</p><button class="go" style="min-height:56px" data-do="pkja" data-k="${k}">Ja, jetzt laden</button><button data-do="close">Später im WLAN</button><div><button class="txt" style="padding-left:0" data-do="pknie">Nicht mehr fragen</button></div>`);
 }
-Object.assign(CREWDO, {pkladen: d => pkLaden(d.k), pkstop: () => Pk.laeuft?.ab.abort(), pkweg: async (d, b) => { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Wirklich löschen?'; return; } await pkOp('readwrite', s => s.clear()); Pk.da.clear(); Pk.gr.clear(); S.paket = ''; save(); pkZeig(); recolor(); toast('Deutschland-Karte gelöscht.'); }});
+if (!PFRAME) {
+  navigator.connection?.addEventListener?.('change', () => { if (pkNetz() === 'mobil' && Pk.laeuft?.auto) Pk.laeuft.ab.abort(); else if (pkNetz() === 'wlan') setTimeout(pkStart, 2000); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && Pk.stand && pkNetz() === 'wlan') setTimeout(pkStart, 2000); });
+}
+Object.assign(CREWDO, {pkladen: d => pkLaden(d.k), pkja: d => { layers('geb'); pkLaden(d.k); }, pknie: () => { S.pkAus = 1; save(); sheet.close(); toast('Okay. Du findest es im Ebenen-Knopf unter „Offline“.'); }, pkstop: () => { S.pkAus = 1; save(); Pk.laeuft?.ab.abort(); }, pkweg: async (d, b) => { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Wirklich löschen?'; return; } await pkOp('readwrite', s => s.clear()); Pk.da.clear(); Pk.gr.clear(); S.paket = ''; S.pkAus = 1; save(); pkZeig(); recolor(); toast('Deutschland-Karte gelöscht.'); }});

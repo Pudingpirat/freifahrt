@@ -1,4 +1,4 @@
-Freifahrt v17
+Freifahrt v18
 
 Damit GPS am Handy funktioniert, muss die App über eine https-Adresse laufen.
 Ein Doppelklick auf index.html reicht dafür nicht.

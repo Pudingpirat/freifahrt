@@ -1,5 +1,5 @@
 'use strict';
-/* Freifahrt v17. Alle Daten bleiben auf dem Gerät (IndexedDB), außer was du in crew.js selbst teilst.
+/* Freifahrt v18. Alle Daten bleiben auf dem Gerät (IndexedDB), außer was du in crew.js selbst teilst.
    Punkt = [lat, lon, höhe|null, zeit in ms, 1 = Lücke davor] */
 const PREVIEW = self !== top || new URLSearchParams(location.search).has('demo');
 const NATIV = self.FreifahrtNativ; // nur in der Android-App vorhanden
