@@ -1,4 +1,4 @@
-const C = 'freifahrt-v19', F = ['./', 'index.html', 'app.css', 'app.js', 'crew.js', 'funk.js', 'anruf.js', 'radio.js', 'ziele.js', 'treffen.js', 'kueche.js', 'paket.js', 'fern.js', 'tour.js', 'treff.js', 'sicher.js', 'werk.js', 'runden.js', 'basis.bin', 'funk-tor.js', 'vendor/gtcrn.js', 'vendor/gtcrn.wasm', 'karte.js', 'orte.js', 'navi.js', 'vendor/overpass.css', 'vendor/protomaps-leaflet.js', 'vendor/leaflet.js', 'vendor/leaflet.css', 'vendor/mgrs.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
+const C = 'freifahrt-v20', F = ['./', 'index.html', 'app.css', 'app.js', 'crew.js', 'funk.js', 'anruf.js', 'radio.js', 'ziele.js', 'treffen.js', 'kueche.js', 'paket.js', 'fern.js', 'tour.js', 'treff.js', 'sicher.js', 'werk.js', 'runden.js', 'basis.bin', 'funk-tor.js', 'vendor/gtcrn.js', 'vendor/gtcrn.wasm', 'karte.js', 'orte.js', 'navi.js', 'vendor/overpass.css', 'vendor/protomaps-leaflet.js', 'vendor/leaflet.js', 'vendor/leaflet.css', 'vendor/mgrs.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(C).then(c => c.addAll(F)).then(() => skipWaiting())));
 /* Kartendaten: immer frisch holen, ohne Netz aus dem Speicher. Schlüssel ohne Datenversion, höchstens 3000 Stücke. */
 const K = 'karte-1';
@@ -17,3 +17,21 @@ self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
   e.respondWith(fetch(e.request).then(r => { if (r.ok) { const k = r.clone(); caches.open(C).then(c => c.put(e.request, k)); } return r; }).catch(() => caches.match(e.request, {ignoreSearch: true})));
 });
+
+/* Anruf bei geschlossener App: Die Mitteilung kommt leer an, wer anruft fragt das Handy selbst ab */
+const klDaten = () => new Promise(ok => { const q = indexedDB.open('freifahrt', 1); q.onupgradeneeded = () => q.transaction.abort(); q.onerror = () => ok(null); q.onsuccess = () => { const r = q.result.transaction('kv').objectStore('kv').get('klingel'); r.onsuccess = () => { q.result.close(); ok(r.result); }; r.onerror = () => ok(null); }; });
+const klRpc = async (k, n, body) => { const r = await fetch(k.url + '/rest/v1/rpc/' + n, {method: 'POST', cache: 'no-store', headers: {apikey: k.key, 'Content-Type': 'application/json'}, body: JSON.stringify({g: k.g, ...body})}); if (!r.ok) throw Error(r.status); const t = await r.text(); return t ? JSON.parse(t) : null; };
+async function klingelt() {
+  const k = await klDaten().catch(() => null); let r = null; for (let i = 0; i < 2 && k?.g && !r; i++) try { r = await klRpc(k, 'klingel_wer'); } catch { await new Promise(f => setTimeout(f, 600)); }
+  const W = await clients.matchAll({type: 'window', includeUncontrolled: true}), offen = W.some(w => w.visibilityState === 'visible'), icon = 'icon-192.png'; W.forEach(w => w.postMessage({klingel: 'da'}));
+  const zeig = (t, o) => registration.showNotification(t, {icon, badge: icon, tag: 'ruf', lang: 'de', ...o});
+  if (!r || r.stand === 'ruft') return zeig(r ? r.name + ' ruft an' : 'Freifahrt-Anruf', {body: 'Tippen zum Annehmen', renotify: !offen, silent: offen, requireInteraction: true, ...(offen ? {} : {vibrate: [600, 300, 600, 300, 600, 300, 600]}), data: {id: r?.id}, actions: [{action: 'ja', title: 'Annehmen'}, {action: 'nein', title: 'Ablehnen'}]});
+  if (r.stand === 'test') return zeig('Testanruf', {body: 'Klappt! So meldet sich ein Anruf.', renotify: true, vibrate: [600, 300, 600]});
+  return zeig(r.stand === 'auf' ? 'Verpasster Anruf' : 'Anruf beendet', {body: r.name, silent: offen, data: {liste: 1}});
+}
+self.addEventListener('push', e => e.waitUntil(klingelt()));
+self.addEventListener('notificationclick', e => { e.notification.close(); e.waitUntil((async () => {
+  const d = e.notification.data || {}; if (e.action === 'nein') { const k = await klDaten(); return k && d.id && klRpc(k, 'klingel_ab', {a: d.id}); }
+  const ja = e.action === 'ja' ? 'ja' : 'da', w = (await clients.matchAll({type: 'window'}))[0]; if (w) { await w.focus().catch(() => {}); return w.postMessage({klingel: ja}); }
+  return clients.openWindow('./index.html?ruf=' + ja + (d.liste ? '#crew' : '#karte'));
+})()); });

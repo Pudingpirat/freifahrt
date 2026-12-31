@@ -1,7 +1,7 @@
 'use strict';
 /* Treffpunkte der Crew mit Ankunftszeiten und der Monatswettbewerb im Entdecken. Braucht die Datenbank ab v5. */
 let treffM = {}, treffOrt = null, etaT = 0, neuT = 0;
-const DBALT = 'Dafür fehlt noch die neue Datenbank-Datei (v5). Führe sie einmal in Supabase aus.';
+const DBALT = 'Dafür fehlt noch die neue Datenbank-Datei (v6). Führe sie einmal in Supabase aus.';
 const uhr = t => new Date(t).toLocaleTimeString('de-DE', {hour: '2-digit', minute: '2-digit'}), wannText = t => { const d = tagNr(t) - tagNr(Date.now()); return (d === 0 ? 'heute' : d === 1 ? 'morgen' : d === -1 ? 'gestern' : kurz(t)) + ', ' + uhr(t) + ' Uhr'; };
 const monatNr = (t = Date.now()) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
 async function treffLaden() {

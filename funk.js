@@ -19,13 +19,13 @@ async function mikro(f) {
 const raum = f => f.paar ? C.leute[f.paar]?.name || 'Anruf' : C.crews.find(c => c.id === f.crew)?.name || 'Funk';
 async function funkAn(crew, mit = null) {
   if (F) await funkAus(); stille();
-  const f = F = {crew, paar: mit, sid: uid(), peers: {}, taste: !!S.funktaste, stumm: false, da: false, musik: null, warte: 1000}; funkZeig();
+  const f = F = {crew, paar: mit, klein: !!N, sid: uid(), peers: {}, taste: !!S.funktaste, stumm: false, da: false, musik: null, warte: 1000}; funkZeig();
   try { await mikro(f); if (F !== f) return funkZu(f); f.tor.port.postMessage({auto: !f.taste}); await verbinde(f); }
   catch (e) { funkZu(f); if (F === f) { F = null; funkZeig(); throw e; } return; }
   f.uhr = setInterval(() => funkTakt(f), 5000); f.bild = setInterval(funkPegel, 250); wake(); dienst();
 }
 function funkZu(f) { f.zu = true; clearInterval(f.uhr); clearInterval(f.bild); clearTimeout(f.neu); for (const id in f.peers) weg(f, id); f.roh?.getTracks().forEach(t => { t.onended = null; t.stop(); }); f.ctx?.close().catch(() => {}); if (f.ws) { f.ws.onclose = null; f.ws.close(); } }
-async function funkAus() { const f = F; if (!f) return; clearInterval(f.klingel); if (!PREVIEW) { if (f.paar && !f.dran && f.klingel) f.ws?.schick?.('broadcast', {type: 'broadcast', event: 'k', payload: {t: 'auf', von: C.sitz?.id}}); funkSag(f, {t: 'weg'}); funkZu(f); } F = null; ducken(false); if (Ra.an?.von) radioAus(); Ra.weg = null; radioZeig(); dienst(); if (!R && !N) { lock?.release?.(); lock = null; } funkZeig(); if (sheet.open && $('#funkblatt')) funkBlatt(); }
+async function funkAus() { const f = F; if (!f) return; clearInterval(f.klingel); if (!PREVIEW) { if (f.paar && !f.dran && f.klingel) f.ws?.schick?.('broadcast', {type: 'broadcast', event: 'k', payload: {t: 'auf', von: C.sitz?.id}}); funkSag(f, {t: 'weg'}); funkZu(f); if (f.paar) rufSchluss(f); } F = null; ducken(false); if (Ra.an?.von) radioAus(); Ra.weg = null; radioZeig(); dienst(); if (!R && !N) { lock?.release?.(); lock = null; } funkZeig(); if (sheet.open && $('#funkblatt')) funkBlatt(); }
 
 /* ---------- Vermittlung über Supabase Realtime (Phoenix-Protokoll), nur für Crewmitglieder ---------- */
 async function verbinde(f) {
@@ -91,7 +91,7 @@ function funkZeig() {
   const b = $('#funkbar'); $('#funkb').hidden = !!F; b.hidden = !F; document.body.classList.toggle('funkt', !!F);
   if (F) { if (b.dataset.art !== F.taste + '|' + F.paar) { b.dataset.art = F.taste + '|' + F.paar; b.innerHTML = `<button data-do="funk" id="fw"></button><button id="fm" ${F.taste ? '' : 'data-do="funkstumm"'}></button>${F.paar ? `<button id="fx" data-do="funkaus" aria-label="Auflegen">${HOERER}</button>` : ''}`; } const n = Object.values(F.peers).filter(p => p.pc.connectionState === 'connected').length;
     $('#fw').innerHTML = `<b id="fwer"></b><small>${!F.da ? 'Verbinde …' : F.paar ? n ? 'Im Gespräch' : F.dran ? 'Verbinde …' : 'Klingelt …' : n ? `${n + 1} im Funk` : 'Noch allein im Funk'}</small>`; $('#fm').innerHTML = `${F.stumm ? MIKAUS : MIK}<span>${F.taste ? 'Halten' : F.stumm ? 'Stumm' : 'An'}</span>`; $('#fm').setAttribute('aria-label', funkText()); $('#fm').classList.toggle('aus', F.stumm); }
-  funkPegel(); if (F && sheet.open && $('#fleute')) funkLeute();
+  telefonZeig(); funkPegel(); if (F && sheet.open && $('#fleute')) funkLeute();
 }
 function funkPegel() {
   if (!F || document.hidden) return; for (const p of Object.values(F.peers)) if (p.pc.getReceivers && !PREVIEW) p.pegel = Math.max(0, ...p.pc.getReceivers().flatMap(r => r.getSynchronizationSources?.() || []).filter(s => performance.timeOrigin + performance.now() - s.timestamp < 1000 || performance.now() - s.timestamp < 1000).map(s => s.audioLevel || 0));
@@ -110,7 +110,7 @@ function funkBlatt() {
   <div><button data-do="funkaus">${F.paar ? 'Auflegen' : 'Funk verlassen'}</button></div></div>`); funkLeute();
 }
 Object.assign(CREWDO, {
-  funk: () => funkBlatt(), funkaus: () => funkAus().then(() => { if (sheet.open) sheet.close(); toast('Gespräch beendet.'); }),
+  funk: () => { if (F?.paar) { F.klein = false; return telefonZeig(); } funkBlatt(); }, funkaus: () => funkAus().then(() => { if (sheet.open) sheet.close(); toast('Gespräch beendet.'); }),
   jamauf: () => { $('#jamd').open = true; $('#jamd').scrollIntoView({behavior: 'smooth'}); },
   jamkopie: (d, b) => tu(b, async () => { let t; try { t = await navigator.clipboard.readText(); } catch { throw Error('Füge den Link bitte unten im Feld ein.'); } jamTeilen(t); }),
   funkan: (d, b) => { if (PREVIEW) return funkDemo(d.id); tu(b, async () => { await funkAn(d.id); if ($('#funkblatt')) funkBlatt(); }); },
@@ -118,7 +118,7 @@ Object.assign(CREWDO, {
   funkart: d => { F.taste = S.funktaste = d.k === 'taste'; F.stumm = false; F.tor?.port.postMessage({auto: !F.taste, druck: false, stumm: false}); save(); funkZeig(); funkBlatt(); },
   musikaus: () => { F.eigen = null; funkSag(F, {t: 'musik', url: null}); funkZeig(); }
 });
-function funkDemo(crew, mit = null) { F = {crew, paar: mit, sid: 'x', peers: {[mit || 'm']: {pc: {connectionState: 'connected'}, pegel: .1}, ...(mit ? {} : {j: {pc: {connectionState: 'connected'}, pegel: 0}})}, taste: false, stumm: false, da: true, dran: true, musik: {von: mit || 'm', url: 'https://open.spotify.com/'}}; funkZeig(); funkBlatt(); }
+function funkDemo(crew, mit = null) { F = {crew, paar: mit, seit: Date.now() - 83000, sid: 'x', peers: {[mit || 'm']: {pc: {connectionState: 'connected'}, pegel: .1}, ...(mit ? {} : {j: {pc: {connectionState: 'connected'}, pegel: 0}})}, taste: false, stumm: false, da: true, dran: true, musik: {von: mit || 'm', url: 'https://open.spotify.com/'}}; funkZeig(); if (!mit) funkBlatt(); }
 CREWFORM.jamf = async w => jamTeilen(w('jam'));
 function jamTeilen(s) { const l = jamLink(s); if (!l) throw Error('Das ist kein Spotify-Link.'); F.eigen = l; F.musik = null; funkSag(F, {t: 'musik', url: l}); funkBlatt(); toast('Alle im Funk können jetzt mithören.'); }
 /* Taste halten, auch bei weggerutschtem Finger sauber loslassen */

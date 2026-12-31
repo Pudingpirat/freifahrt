@@ -1,4 +1,4 @@
-Freifahrt v19
+Freifahrt v20
 
 Damit GPS am Handy funktioniert, muss die App über eine https-Adresse laufen.
 Ein Doppelklick auf index.html reicht dafür nicht.
@@ -44,3 +44,9 @@ Routen durch ganz Deutschland, kurvige Strecken, Rundtouren und Zwischenstopps: 
 Treffpunkte, Monatswettbewerb und die automatische Sicherung brauchen die Datenbank ab v5. Ohne sie läuft alles andere weiter.
 Die Sicherung wird auf dem Handy mit dem Sicherungs-Passwort verschlüsselt. Ist es vergessen, lässt sie sich nicht mehr öffnen.
 Rundenzeiten für Auto und Motorrad gibt es nur auf Rennstrecken (OpenStreetMap: highway=raceway).
+
+Neu in v20: Telefon
+Mit der Datenbank ab v6 klingelt das Handy auch bei geschlossener App: Crew > Anrufe > „Klingeln einschalten“.
+iPhone: nur in der App vom Home-Bildschirm, ab iOS 16.4, als Mitteilung. Android: neue APK ab v20 mit Anrufbildschirm und Klingelton.
+Die Datenbank weckt das Handy über Apple oder Google mit einer leeren Mitteilung. Wer anruft, steht nicht darin.
+Der Server merkt sich 60 Tage lang, wer wen wann angerufen hat und wie lange. Gespräche werden nicht gespeichert.
